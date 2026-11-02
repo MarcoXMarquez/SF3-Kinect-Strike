@@ -1,5 +1,5 @@
 """
-Street Fighter III: 3rd Strike - Entrenador de Clasificador Cinemático ML
+KINECT STRIKE 2D - Entrenador de Clasificador Cinemático ML
 Entrena un modelo supervisado (RandomForest) con validación cruzada por grupos (sujetos),
 evalúa métricas de precisión y exporta a formato ONNX para Unity Sentis / Python.
 """

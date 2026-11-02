@@ -3,7 +3,7 @@ using UnityEngine;
 namespace StreetFighter3.UI
 {
     /// <summary>
-    /// HUD Arcade oficial de combate para KINET STRIKE.
+    /// HUD Arcade oficial de combate para KINECT STRIKE 2D.
     /// Renderiza barras de vida para P1 y P2, contador de tiempo de 99s,
     /// emblema de K.O. y animaciones de impacto con escala virtual 960x540.
     /// </summary>

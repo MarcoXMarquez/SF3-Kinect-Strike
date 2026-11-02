@@ -216,7 +216,7 @@ namespace StreetFighter3.UI
                     new DialogueLine
                     {
                         speaker = DialogueSpeaker.Narrator,
-                        text = "En las profundidades subterráneas de un templo griego sumergido, Urien activa el monolito Aegis Core, listo para absorber toda la energía del torneo Kinet Strike..."
+                        text = "En las profundidades subterráneas de un templo griego sumergido, Urien activa el monolito Aegis Core, listo para absorber toda la energía del torneo KINECT STRIKE 2D..."
                     },
                     new DialogueLine
                     {
@@ -245,7 +245,7 @@ namespace StreetFighter3.UI
                     new DialogueLine
                     {
                         speaker = DialogueSpeaker.Left,
-                        text = "¡JAJAJAJA! ¡Quebraré tus huesos contra mi barrera Aegis! ¡ENGAGE KINET STRIKE!",
+                        text = "¡JAJAJAJA! ¡Quebraré tus huesos contra mi barrera Aegis! ¡ENGAGE KINECT STRIKE 2D!",
                         customSpeakerTitle = "URIEN"
                     }
                 }
@@ -673,7 +673,7 @@ namespace StreetFighter3.UI
                     alignment = TextAnchor.MiddleCenter
                 };
                 modalTitleStyle.normal.textColor = goldBorderColor;
-                GUI.Label(new Rect(140, 105, 680, 30), "« MODO HISTORIA — KINET STRIKE »", modalTitleStyle);
+                GUI.Label(new Rect(140, 105, 680, 30), "« MODO HISTORIA — KINECT STRIKE 2D »", modalTitleStyle);
 
                 GUIStyle subBadgeStyle = new GUIStyle(GUI.skin.label)
                 {
@@ -731,7 +731,7 @@ namespace StreetFighter3.UI
                     alignment = TextAnchor.MiddleCenter
                 };
                 fightStyle.normal.textColor = new Color(1f, 0.85f, 0.2f, transitionAlpha);
-                GUI.Label(new Rect(0, 230, 960, 60), "— ¡ENGAGE KINET STRIKE! —", fightStyle);
+                GUI.Label(new Rect(0, 230, 960, 60), "— ¡ENGAGE KINECT STRIKE 2D! —", fightStyle);
             }
 
             GUI.matrix = old;

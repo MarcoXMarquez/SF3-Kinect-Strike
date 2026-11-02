@@ -33,7 +33,7 @@ namespace SF3.NeonSiege
         {
             Panel(new Rect(0, 0, 1280, 720), new Color(0.025f, 0.015f, 0.055f, 0.5f));
             Slant(new Rect(35, 38, 398, 41), coral);
-            Type(new Rect(65, 42, 340, 30), "STREET FIGHTER III  /  SPECIAL MISSION", 22, Color.white, assets.numberFont);
+            Type(new Rect(65, 42, 340, 30), "KINECT STRIKE 2D  /  SPECIAL MISSION", 22, Color.white, assets.numberFont);
             Arcade(new Rect(46, 105, 1060, 116), state == Mode.Title ? "NEON SIEGE" : "ROUND " + (Mission + 1), 100, gold, TextAnchor.UpperLeft, coral);
             Arcade(new Rect(57, 222, 870, 58), state == Mode.Title ? "LA ÚLTIMA SEÑAL" : Titles[Mission].ToUpperInvariant(), 42, Color.white);
             Type(new Rect(62, 300, 680, 148), Stories[state == Mode.Title ? 0 : Mission], 26, Color.white, assets.bodyFont);

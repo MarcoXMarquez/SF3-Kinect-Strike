@@ -50,7 +50,7 @@ namespace Minigame.Editor
             }
         }
 
-        [MenuItem("Tools/Waypoints/Generar Escena Minijuego Waypoints")]
+        [MenuItem("Tools/Waypoints/Generar Escena Waypoints Clásica (Legacy)")]
         public static void BuildMinigameScene()
         {
             EnsureDirectories();

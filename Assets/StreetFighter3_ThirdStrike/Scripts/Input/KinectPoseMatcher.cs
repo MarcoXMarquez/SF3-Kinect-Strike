@@ -507,7 +507,7 @@ public class KinectPoseMatcher : MonoBehaviour
         if (!showHUD) return;
 
         GUILayout.BeginArea(new Rect(15, 225, 410, 265), GUI.skin.box);
-        GUILayout.Label("<b>🥋 SF3 - CLASIFICADOR DE POSES & RYU</b>");
+        GUILayout.Label("<b>🥋 KINECT STRIKE 2D - CLASIFICADOR DE POSES & RYU</b>");
 
         if (loadedPoses.Count == 0)
         {

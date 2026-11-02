@@ -1,10 +1,11 @@
 """
-Street Fighter III: 3rd Strike - Live Azure Kinect Static Posture Classifier
+KINECT STRIKE 2D - Live Azure Kinect Static Posture Classifier
 Detector somatosensorial en vivo con soporte para hardware físico Azure Kinect DK y simulador:
-- Esqueleto Dual en tiempo real (Vista Frontal X-Y + Vista Sagital Z-Y de Perfil).
-- Clasificación de Poses Sostenidas (Held Poses) invariante a la velocidad con 44 características geométricas.
-- Periodo de Calibración/Estabilización inicial (1.5s) al detectar al jugador para evitar animaciones espontáneas.
-- Validación biomecánica anti-falsos positivos y activación continua tras 0.5s de sostener la postura.
+- Auto-selección de GPU dedicada (NVIDIA RTX 3050) incluso en ahorro de batería (gpu_power_guard).
+- Captura e inferencia asíncrona no bloqueante (latest-wins) desacoplada de OpenCV.
+- Estabilización matemática articular: Compuerta de Confianza + Mediana Temporal Condicional + 1€ / Holt.
+- Persistencia de jugador por body_id en rango ToF [0.5, 3.5] m + auditoría IR y plano de suelo (IMU+RANSAC).
+- Esqueleto Dual en tiempo real (Vista Frontal X-Y + Vista Sagital Z-Y de Perfil) y telemetría UDP a Unity.
 """
 
 import os
@@ -14,6 +15,7 @@ import socket
 import json
 import argparse
 import collections
+import threading
 import numpy as np
 import pandas as pd
 import cv2
@@ -26,15 +28,32 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-# Importar módulos posturales locales
-sys.path.append(os.path.dirname(__file__))
+# Importar módulos posturales y estabilizador de hardware/señal
+TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
+if TOOLS_DIR not in sys.path:
+    sys.path.insert(0, TOOLS_DIR)
+
+# Aplicar guardia de energía GPU antes de cargar librerías nativas de Kinect / ONNX
+from kinect_stabilizer import (
+    AsyncKinectWorker,
+    ConfiguredBodyTracker,
+    FloorPlaneEstimator,
+    JointFilterChain,
+    JointFilterConfig,
+    PersistentBodySelector,
+    StabilizedFrameSnapshot,
+    ToFEnvironmentChecker,
+    configure_multi_camera_sync,
+    preload_kinect_Runtime_dlls,
+)
+
 from gesture_feature_extractor import (
     ACTION_CLASSES,
     ACTION_ID_TO_NAME,
     ACTION_NAME_TO_ID,
     FEATURE_NAMES,
     extract_clip_features,
-    validate_posture_biomechanics
+    validate_posture_biomechanics,
 )
 
 # Intentar importar pykinect_azure
@@ -178,27 +197,48 @@ def draw_skeleton(canvas, joint_screen_pts):
 # PROGRAMA PRINCIPAL
 # -----------------------------------------------------------------------------
 def main():
-    parser = argparse.ArgumentParser(description="SF3 Live Azure Kinect Static Posture Classifier")
+    parser = argparse.ArgumentParser(description="KINECT STRIKE 2D - Live Azure Kinect Static Posture Classifier")
     parser.add_argument("--mock", action="store_true", default=False,
                         help="Forzar modo simulador procedural (sin sensor físico)")
-    parser.add_argument("--model", type=str, default=os.path.join(os.path.dirname(__file__), "gesture_classifier.joblib"),
+    parser.add_argument("--model", type=str, default=os.path.join(TOOLS_DIR, "gesture_classifier.joblib"),
                         help="Ruta al modelo entrenado (.joblib)")
     parser.add_argument("--unity-ip", type=str, default="127.0.0.1",
                         help="Dirección IP de destino para transmisión UDP a Unity (default: 127.0.0.1)")
     parser.add_argument("--unity-port", type=int, default=5005,
                         help="Puerto UDP de destino para Unity (default: 5005)")
-    parser.add_argument("--hold-time", type=float, default=0.5,
-                        help="Tiempo en segundos manteniendo una pose continua para activarla en Unity (default: 0.5s)")
-    parser.add_argument("--warmup-time", type=float, default=1.5,
-                        help="Tiempo de estabilización inicial al detectar cuerpo para evitar animaciones falsas (default: 1.5s)")
+    parser.add_argument("--confirm-ticks", type=int, default=2,
+                        help="Evaluaciones consecutivas (~50ms c/u) para confirmar cambio de pose sin falsos disparos (default: 2)")
+    parser.add_argument("--warmup-time", type=float, default=0.6,
+                        help="Tiempo breve de estabilización inicial al detectar cuerpo (default: 0.6s)")
     parser.add_argument("--min-conf", type=float, default=0.48,
                         help="Confianza mínima requerida del clasificador postural (default: 0.48)")
     parser.add_argument("--no-stream", action="store_true", default=False,
                         help="Desactivar transmisión de paquetes UDP a Unity")
+    # Opciones nuevas de optimización de hardware, sincronización y filtrado matemático
+    parser.add_argument("--backend", type=str, choices=["auto", "directml", "cuda", "tensorrt", "cpu"],
+                        default="auto", help="Backend GPU de k4abt (default: auto -> RTX dedicada)")
+    parser.add_argument("--gpu-id", type=int, default=None,
+                        help="Índice explícito de GPU (default: auto-detección DXGI NVIDIA 0x10DE)")
+    parser.add_argument("--dnn-model", type=str, choices=["lite", "default"], default="lite",
+                        help="Modelo neuronal ONNX de k4abt: 'lite' (menor latencia) o 'default' (máxima precisión)")
+    parser.add_argument("--filter", type=str, choices=["one_euro", "holt", "none"], default="one_euro",
+                        help="Filtro de suavizado articular tras mediana temporal (default: one_euro)")
+    parser.add_argument("--median-window", type=int, default=5,
+                        help="Ventana impar del filtro de mediana temporal contra outliers (default: 5)")
+    parser.add_argument("--enable-floor", action="store_true", default=False,
+                        help="Activar estabilización gravitacional de suelo por IMU + RANSAC")
+    parser.add_argument("--sync-mode", type=str, choices=["standalone", "master", "subordinate"],
+                        default="standalone", help="Modo de sincronización Jack 3.5mm (default: standalone)")
+    parser.add_argument("--subordinate-index", type=int, default=1,
+                        help="Índice de cámara subordinada (>=1, aplica offset 160us * idx)")
+    parser.add_argument("--headless", action="store_true", default=False,
+                        help="Ejecutar sin ventana OpenCV (solo inferencia y transmisión UDP)")
+    parser.add_argument("--max-seconds", type=float, default=0.0,
+                        help="Detener automáticamente tras N segundos (0 = infinito)")
     args = parser.parse_args()
 
     print("=" * 80)
-    print("🥊 SF3 - DETECTOR EN VIVO: CLASIFICADOR GEOMÉTRICO DE POSES SOSTENIDAS")
+    print("🥊 KINECT STRIKE 2D - DETECTOR EN VIVO: CLASIFICADOR DE 7 POSES")
     print("=" * 80)
 
     # 1. Cargar modelo ML entrenado
@@ -212,36 +252,66 @@ def main():
     print(f"🤖 Modelo ML cargado: {os.path.basename(args.model)}")
     print(f"   Clases registradas ({len(model_classes)}): {[ACTION_ID_TO_NAME[c] for c in model_classes]}")
 
-    # 2. Inicializar Sensor (Azure Kinect DK o Mockup)
+    # 2. Pre-cargar librerías nativas y forzar GPU dedicada (incluso en ahorro de batería)
+    sdk_paths, gpu_report = preload_kinect_Runtime_dlls(model_variant=args.dnn_model)
+    print(
+        f"⚡ Guardia GPU activa -> DXGI gpu_device_id={gpu_report.selected_dxgi_id}: "
+        f"{gpu_report.selected_name} ({gpu_report.selected_vram_mb} MB VRAM)"
+    )
+    for warn_msg in gpu_report.warnings:
+        print(f"⚠️  {warn_msg}")
+
+    # 3. Inicializar Sensor (Azure Kinect DK o Mockup)
     use_mock = args.mock
     device = None
-    body_tracker = None
+    configured_tracker = None
     mock_sensor = MockKinematicSensor()
 
     if not use_mock and HAS_PYKINECT:
-        k4a_path = r"C:\Program Files\Azure Kinect SDK v1.4.1\sdk\windows-desktop\amd64\release\bin\k4a.dll"
-        k4abt_path = r"C:\Program Files\Azure Kinect Body Tracking SDK\sdk\windows-desktop\amd64\release\bin\k4abt.dll"
-
-        if not os.path.exists(k4a_path):
-            k4a_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "k4a.dll"))
-        if not os.path.exists(k4abt_path):
-            k4abt_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "k4abt.dll"))
-
         try:
             print("🔌 Inicializando librerías del Azure Kinect SDK...")
-            pykinect.initialize_libraries(module_k4a_path=k4a_path, module_k4abt_path=k4abt_path, track_body=True)
+            pykinect.initialize_libraries(
+                module_k4a_path=sdk_paths.k4a_dll,
+                module_k4abt_path=sdk_paths.k4abt_dll,
+                track_body=True,
+            )
             device_config = pykinect.default_configuration
             device_config.color_resolution = pykinect.K4A_COLOR_RESOLUTION_OFF
             device_config.depth_mode = pykinect.K4A_DEPTH_MODE_NFOV_UNBINNED
             device_config.camera_fps = pykinect.K4A_FRAMES_PER_SECOND_30
+            configure_multi_camera_sync(
+                device_config,
+                role=args.sync_mode,
+                subordinate_index=args.subordinate_index,
+            )
 
-            print("🔌 Conectando con el hardware Azure Kinect DK...")
+            print(f"🔌 Conectando con Azure Kinect DK (Sync={args.sync_mode}, NFOV_UNBINNED 30 FPS)...")
             device = pykinect.start_device(config=device_config)
-            body_tracker = pykinect.start_body_tracker(model_type=pykinect.K4ABT_LITE_MODEL)
-            print("✅ Azure Kinect DK físico conectado y rastreando a 30 FPS.")
+            calibration = getattr(device, "calibration", None) or pykinect.Device.calibration
+
+            configured_tracker = ConfiguredBodyTracker(
+                pykinect_module=pykinect,
+                calibration=calibration,
+                gpu_report=gpu_report,
+                sdk_paths=sdk_paths,
+                requested_backend=args.backend,
+                explicit_gpu_id=args.gpu_id,
+                sdk_temporal_smoothing=0.0,
+            )
+            bi = configured_tracker.backend_info
+            print(
+                f"✅ Body Tracker activo en [{bi.backend_name}] sobre GPU #{bi.gpu_device_id} "
+                f"({bi.gpu_adapter_name}) | Modelo: {os.path.basename(bi.model_path)}"
+            )
         except Exception as ex:
             print(f"⚠️ No se pudo inicializar Azure Kinect físico ({ex}).")
             print("🔄 Activando automáticamente el simulador procedural interactivo (--mock).")
+            if device is not None:
+                try:
+                    device.close()
+                except Exception:
+                    pass
+                device = None
             use_mock = True
     else:
         use_mock = True
@@ -258,102 +328,90 @@ def main():
             stream_sock = None
     else:
         print("ℹ️ Transmisión UDP desactivada (--no-stream).")
-    last_stream_time = 0.0
 
-    # 3. Variables de ventana e inferencia
-    WINDOW_NAME = "KINECT STRIKE - Static Posture Studio"
-    cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_AUTOSIZE)
+    # 4. Configurar cadena matemática de filtrado y estado compartido thread-safe
+    filter_cfg = JointFilterConfig(
+        enable_confidence_gate=True,
+        enable_median=(args.median_window >= 3),
+        median_window=max(3, args.median_window),
+        conditional_median=True,
+        outlier_jump_threshold_m=0.35,
+        smoother=args.filter,
+        one_euro_min_cutoff=1.35,
+        one_euro_beta=2.2,
+        one_euro_d_cutoff=1.0,
+    )
+    filter_chain = JointFilterChain(filter_cfg)
+    body_selector = PersistentBodySelector(min_z_m=0.50, max_z_m=3.50)
+    floor_estimator = FloorPlaneEstimator()
+    env_checker = ToFEnvironmentChecker()
 
-    WIDTH = 1380
-    HEIGHT = 780
-    LEFT_W = 750
-    RIGHT_W = 630
+    warmup_duration = max(0.2, float(args.warmup_time))
+    confirm_ticks_required = max(1, int(args.confirm_ticks))
+    attack_poses = {"punch_left", "punch_right", "kick_left", "kick_right"}
+    # Evitar doble filtrado si el flujo en tiempo real ya aplica One-Euro / Holt
+    apply_batch_filter_in_extractor = (args.filter == "none")
 
-    rolling_buffer = collections.deque(maxlen=12)
-    last_ml_time = 0.0
+    state_lock = threading.Lock()
+    shared_state = {
+        "rolling_buffer": collections.deque(maxlen=12),
+        "last_ml_time": 0.0,
+        "last_stream_time": 0.0,
+        "pred_action": "idle",
+        "pred_conf": 1.0,
+        "pred_probs": np.zeros(len(model_classes), dtype=np.float32),
+        "current_feats": {},
+        "body_detected_since": 0.0,
+        "is_calibrating": True,
+        "candidate_action": "idle",
+        "candidate_ticks": 0,
+        "confirmed_action": "idle",
+        "trigger_id": 0,
+        "last_triggered_attack": "idle",
+    }
 
-    # Estado actual
-    pred_action = "idle"
-    pred_conf = 1.0
-    pred_probs = np.zeros(len(model_classes), dtype=np.float32)
-    current_feats = {}
-
-    # Estabilización inicial cuando el Kinect detecta un cuerpo por primera vez
-    body_detected_since = 0.0
-    warmup_duration = max(0.5, float(args.warmup_time))
-    is_calibrating = True
-
-    # Seguimiento de Pose Sostenida (0.5s para activar ataque continuo)
-    current_held_action = "idle"
-    hold_start_time = time.time()
-    held_duration = 0.0
-    pose_activated = False
-    required_hold_time = max(0.1, float(args.hold_time))
-
-    fps_timer = time.time()
-    frame_count = 0
-    display_fps = 30.0
-
-    print("\n🟢 TRANSMISIÓN EN VIVO INICIADA.")
-    if use_mock:
-        print("🎮 Teclas numéricas en ventana para probar poses sostenidas:")
-        print("   [1] Idle  [2] Puño Der  [3] Puño Izq  [4] Patada Der  [5] Patada Izq  [6] Crouch  [7] Block")
-    else:
-        print("🥋 Colócate frente al sensor a 1.8m - 2.8m y mantén cualquier pose de combate por 0.5s.")
-    print("Presiona [Q] o [ESC] para salir.\n")
-
-    try:
-        while True:
-            frame_count += 1
-            now = time.time()
-            if now - fps_timer >= 1.0:
-                display_fps = frame_count / (now - fps_timer)
-                fps_timer = now
-                frame_count = 0
-
-            # Obtener articulaciones
-            has_body = False
-            joints_xyz_m = None
-
-            if not use_mock and device and body_tracker:
-                try:
-                    capture = device.update()
-                    body_frame = body_tracker.update()
-                    if body_frame.get_num_bodies() > 0:
-                        body = body_frame.get_body(0)
-                        joints_xyz_m = body.numpy()[:, :3] * 0.001  # Convertir mm a metros
-                        has_body = True
-                except Exception:
-                    has_body = False
+    def on_worker_snapshot(snap: StabilizedFrameSnapshot) -> None:
+        """
+        Ejecutado inmediatamente en el hilo de captura al llegar cada frame estabilizado:
+        evalúa las 7 poses definidas en modo DISPARO ÚNICO (1 pose = 1 animación, sin bucle continuo).
+        """
+        now = snap.wall_timestamp
+        with state_lock:
+            rb = shared_state["rolling_buffer"]
+            if snap.has_body and snap.joints_xyz_m is not None:
+                if shared_state["body_detected_since"] <= 0.0:
+                    shared_state["body_detected_since"] = now
+                    rb.clear()
+                rb.append(snap.joints_xyz_m.copy())
+                shared_state["is_calibrating"] = (
+                    now - shared_state["body_detected_since"]
+                ) < warmup_duration
             else:
-                has_body = True
-                joints_xyz_m = mock_sensor.get_frame()
+                shared_state["body_detected_since"] = 0.0
+                shared_state["is_calibrating"] = True
+                rb.clear()
+                shared_state["pred_action"] = "idle"
+                shared_state["pred_conf"] = 1.0
+                shared_state["candidate_action"] = "idle"
+                shared_state["candidate_ticks"] = 0
+                shared_state["confirmed_action"] = "idle"
 
-            if has_body and joints_xyz_m is not None:
-                if body_detected_since <= 0.0:
-                    body_detected_since = now
-                    rolling_buffer.clear()
-                rolling_buffer.append(joints_xyz_m.copy())
-                is_calibrating = (now - body_detected_since) < warmup_duration
-            else:
-                body_detected_since = 0.0
-                is_calibrating = True
-                rolling_buffer.clear()
-                pred_action = "idle"
-                pred_conf = 1.0
-                current_held_action = "idle"
-                held_duration = 0.0
-                pose_activated = False
-
-            # -------------------------------------------------------------
-            # MOTOR DE INFERENCIA DE POSTURA ESTÁTICA (CADA ~50ms)
-            # -------------------------------------------------------------
-            if has_body and len(rolling_buffer) >= 4 and (now - last_ml_time) > 0.050:
+            # Inferencia postural de las 7 clases cada ~50ms
+            if (
+                snap.has_body
+                and len(rb) >= 4
+                and (now - shared_state["last_ml_time"]) > 0.050
+            ):
                 try:
-                    buf_arr = np.array(rolling_buffer, dtype=np.float32)
-                    current_feats = extract_clip_features(buf_arr, fps=30.0)
-                    feat_vec = np.array([[current_feats[fn] for fn in FEATURE_NAMES]], dtype=np.float32)
-
+                    buf_arr = np.array(rb, dtype=np.float32)
+                    feats = extract_clip_features(
+                        buf_arr,
+                        fps=30.0,
+                        apply_filter=apply_batch_filter_in_extractor,
+                    )
+                    feat_vec = np.array(
+                        [[feats[fn] for fn in FEATURE_NAMES]], dtype=np.float32
+                    )
                     raw_probs = model.predict_proba(feat_vec)[0]
                     sorted_p_idx = np.argsort(raw_probs)[::-1]
                     raw_top_idx = sorted_p_idx[0]
@@ -361,69 +419,148 @@ def main():
                     raw_action = ACTION_ID_TO_NAME.get(raw_class_id, "idle")
                     raw_conf = float(raw_probs[raw_top_idx])
 
-                    pred_probs = raw_probs.copy()
+                    shared_state["current_feats"] = feats
+                    shared_state["pred_probs"] = raw_probs.copy()
 
-                    # 1. Bloqueo de seguridad durante la estabilización inicial del cuerpo (1.5s)
-                    if is_calibrating:
-                        pred_action = "idle"
-                        pred_conf = 1.0
-                        current_held_action = "idle"
-                        hold_start_time = now
-                        held_duration = 0.0
-                        pose_activated = False
+                    if shared_state["is_calibrating"]:
+                        shared_state["pred_action"] = "idle"
+                        shared_state["pred_conf"] = 1.0
+                        shared_state["candidate_action"] = "idle"
+                        shared_state["candidate_ticks"] = 0
+                        shared_state["confirmed_action"] = "idle"
                     else:
-                        # 2. Validación de umbral de confianza + Geometría Biomecánica
-                        is_biomechanically_valid = validate_posture_biomechanics(raw_action, current_feats)
-                        if raw_action != "idle" and (raw_conf < args.min_conf or not is_biomechanically_valid):
-                            pred_action = "idle"
-                            pred_conf = float(raw_probs[list(model_classes).index(0)]) if 0 in model_classes else raw_conf
+                        is_valid = validate_posture_biomechanics(raw_action, feats)
+                        if raw_action != "idle" and (
+                            raw_conf < args.min_conf or not is_valid
+                        ):
+                            pred_act = "idle"
+                            pred_c = (
+                                float(raw_probs[list(model_classes).index(0)])
+                                if 0 in model_classes
+                                else raw_conf
+                            )
                         else:
-                            pred_action = raw_action
-                            pred_conf = raw_conf
+                            pred_act = raw_action
+                            pred_c = raw_conf
 
-                        # 3. Evaluador de Pose Sostenida (0.5s para activar bucle continuo en Unity)
-                        if pred_action != current_held_action:
-                            current_held_action = pred_action
-                            hold_start_time = now
-                            held_duration = 0.0
-                            pose_activated = False
+                        shared_state["pred_action"] = pred_act
+                        shared_state["pred_conf"] = pred_c
+
+                        # Confirmación anti-parpadeo (~2 ticks = ~100ms) y disparo único por transición
+                        if pred_act == shared_state["candidate_action"]:
+                            shared_state["candidate_ticks"] += 1
                         else:
-                            if pred_action != "idle":
-                                held_duration = now - hold_start_time
-                                if held_duration >= required_hold_time:
-                                    if not pose_activated:
-                                        print(f"🔥 [POSE FIJADA]: {pred_action.upper()} ({pred_conf*100:.0f}%) sostenida por {held_duration:.2f}s -> ¡Bucle continuo en Unity!")
-                                    pose_activated = True
-                            else:
-                                held_duration = 0.0
-                                pose_activated = False
+                            shared_state["candidate_action"] = pred_act
+                            shared_state["candidate_ticks"] = 1
 
-                    last_ml_time = now
+                        required_ticks = 1 if pred_act == "idle" else confirm_ticks_required
+                        if (
+                            shared_state["candidate_ticks"] >= required_ticks
+                            and pred_act != shared_state["confirmed_action"]
+                        ):
+                            shared_state["confirmed_action"] = pred_act
+                            if pred_act in attack_poses:
+                                shared_state["trigger_id"] += 1
+                                shared_state["last_triggered_attack"] = pred_act
+                                print(
+                                    f"⚡ [POSE -> ANIMACIÓN (1x)]: {pred_act.upper()} "
+                                    f"({pred_c*100:.0f}%) | Trigger #{shared_state['trigger_id']}"
+                                )
+
+                    shared_state["last_ml_time"] = now
                 except Exception:
                     pass
 
-            # -------------------------------------------------------------
-            # TRANSMISIÓN UDP EN TIEMPO REAL HACIA UNITY (~30 FPS)
-            # -------------------------------------------------------------
-            if stream_sock is not None and (now - last_stream_time) >= 0.030:
-                last_stream_time = now
-                # Mientras no haya cumplido el tiempo de retención o esté calibrando,
-                # enviamos la acción actual pero marcamos is_holding_active según corresponda
+            # Transmisión UDP directa desde el hilo productor (~30 Hz, mínima latencia)
+            if stream_sock is not None and (now - shared_state["last_stream_time"]) >= 0.030:
+                shared_state["last_stream_time"] = now
+                is_cal = shared_state["is_calibrating"]
+                conf_act = "idle" if is_cal else shared_state["confirmed_action"]
+                ir_sev = snap.env_audit.severity if snap.env_audit is not None else "OK"
                 payload = {
-                    "action": "idle" if is_calibrating else pred_action,
-                    "action_id": 0 if is_calibrating else int(ACTION_NAME_TO_ID.get(pred_action, 0)),
-                    "confidence": float(round(pred_conf, 3)),
-                    "has_body": bool(has_body and not is_calibrating),
+                    "action": conf_act,
+                    "action_id": 0 if is_cal else int(ACTION_NAME_TO_ID.get(conf_act, 0)),
+                    "confidence": float(round(shared_state["pred_conf"], 3)),
+                    "has_body": bool(snap.has_body and not is_cal),
                     "timestamp": float(now),
-                    "hold_duration": float(round(held_duration, 2)),
-                    "is_holding_active": bool(pose_activated and not is_calibrating),
-                    "z_distance": float(round(joints_xyz_m[0, 2], 2)) if (has_body and joints_xyz_m is not None) else 0.0
+                    "hold_duration": 0.0,
+                    "is_holding_active": bool(conf_act != "idle" and not is_cal),
+                    "z_distance": float(round(snap.joints_xyz_m[0, 2], 2))
+                    if (snap.has_body and snap.joints_xyz_m is not None)
+                    else 0.0,
+                    "trigger_id": int(shared_state["trigger_id"]),
+                    "seq": int(snap.seq),
+                    "tracker_ms": float(round(snap.tracker_inference_ms, 2)),
+                    "backend": snap.backend_label,
+                    "ir_status": ir_sev,
                 }
                 try:
-                    payload_bytes = json.dumps(payload).encode("utf-8")
-                    stream_sock.sendto(payload_bytes, (args.unity_ip, args.unity_port))
+                    stream_sock.sendto(
+                        json.dumps(payload).encode("utf-8"),
+                        (args.unity_ip, args.unity_port),
+                    )
                 except Exception:
                     pass
+
+    worker = AsyncKinectWorker(
+        use_mock=use_mock,
+        device=device,
+        tracker=configured_tracker,
+        pykinect_module=pykinect if HAS_PYKINECT else None,
+        mock_sensor=mock_sensor,
+        body_selector=body_selector,
+        filter_chain=filter_chain,
+        floor_estimator=floor_estimator,
+        enable_floor=args.enable_floor,
+        env_checker=env_checker,
+        enable_env_audit=True,
+        on_snapshot=on_worker_snapshot,
+    )
+    worker.start()
+
+    WINDOW_NAME = "KINECT STRIKE 2D - Static Posture Studio"
+    if not args.headless:
+        cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_AUTOSIZE)
+
+    WIDTH = 1380
+    HEIGHT = 780
+    LEFT_W = 750
+
+    print("\n🟢 TRANSMISIÓN EN VIVO INICIADA (7 Poses Definidas | Disparo Único Sin Bucle Continuo).")
+    if use_mock:
+        print("🎮 Teclas numéricas en ventana para probar las 7 poses:")
+        print("   [1] Idle  [2] Puño Der  [3] Puño Izq  [4] Patada Der  [5] Patada Izq  [6] Crouch  [7] Block")
+    else:
+        print("🥋 Colócate frente al sensor a 1.5m - 3.2m: cada pose ejecuta su animación 1 sola vez (sin bucle continuo).")
+    if not args.headless:
+        print("Presiona [Q] o [ESC] para salir.\n")
+
+    loop_t0 = time.time()
+    try:
+        while True:
+            now = time.time()
+            if args.max_seconds > 0.0 and (now - loop_t0) >= args.max_seconds:
+                break
+
+            snap = worker.get_latest_snapshot()
+            if args.headless:
+                time.sleep(0.015)
+                continue
+
+            has_body = bool(snap.has_body) if snap is not None else False
+            joints_xyz_m = snap.joints_xyz_m if snap is not None else None
+            display_fps = snap.capture_fps if snap is not None else 30.0
+            infer_ms = snap.tracker_inference_ms if snap is not None else 0.0
+            ir_badge = snap.env_audit.severity if (snap and snap.env_audit) else "OK"
+
+            with state_lock:
+                pred_action = shared_state["confirmed_action"]
+                pred_conf = shared_state["pred_conf"]
+                pred_probs = shared_state["pred_probs"].copy()
+                current_feats = dict(shared_state["current_feats"])
+                is_calibrating = shared_state["is_calibrating"]
+                body_detected_since = shared_state["body_detected_since"]
+                trigger_id = shared_state["trigger_id"]
 
             # -------------------------------------------------------------
             # DIBUJAR LIENZO EN OPENCV
@@ -437,15 +574,15 @@ def main():
             # PANEL IZQUIERDO: VISUALIZACIÓN DUAL DEL ESQUELETO (3D)
             # -------------------------------------------------------------
             cv2.rectangle(canvas, (0, 0), (LEFT_W, 46), (28, 35, 48), -1)
-            dist_z_str = f"Distancia Z: {joints_xyz_m[0, 2]:.2f}m" if (has_body and joints_xyz_m is not None) else "Buscando jugador..."
-            z_col = (0, 255, 200) if has_body and joints_xyz_m is not None and (1.5 <= joints_xyz_m[0, 2] <= 3.0) else (0, 180, 255)
+            dist_z_str = f"Z: {joints_xyz_m[0, 2]:.2f}m" if (has_body and joints_xyz_m is not None) else "Buscando jugador..."
+            z_col = (0, 255, 200) if has_body and joints_xyz_m is not None and (0.5 <= joints_xyz_m[0, 2] <= 3.5) else (0, 180, 255)
 
-            mode_tag = "SIMULADOR (--mock)" if use_mock else "AZURE KINECT DK (ONLINE)"
-            stream_tag = f"UDP: {args.unity_ip}:{args.unity_port}" if stream_sock is not None else "UDP: OFF"
-            cv2.putText(canvas, f"{mode_tag} | {dist_z_str} | {stream_tag}", (16, 30),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.44, z_col, 1, cv2.LINE_AA)
-            cv2.putText(canvas, f"FPS: {display_fps:.1f}", (LEFT_W - 110, 30),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.48, (160, 175, 195), 1, cv2.LINE_AA)
+            mode_tag = "MOCK" if use_mock else f"KINECT ({configured_tracker.backend_info.backend_name})"
+            stream_tag = f"UDP:{args.unity_port}" if stream_sock is not None else "UDP:OFF"
+            cv2.putText(canvas, f"{mode_tag} | {dist_z_str} | IR:{ir_badge} | {stream_tag}", (14, 30),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.42, z_col, 1, cv2.LINE_AA)
+            cv2.putText(canvas, f"{display_fps:.0f}FPS ({infer_ms:.1f}ms)", (LEFT_W - 150, 30),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.43, (160, 175, 195), 1, cv2.LINE_AA)
 
             if has_body and joints_xyz_m is not None:
                 pelvis_pos = joints_xyz_m[SIMPLIFIED_JOINTS["pelvis"]]
@@ -501,13 +638,14 @@ def main():
             cv2.putText(canvas, conf_str, (WIDTH - 230, 72),
                         cv2.FONT_HERSHEY_DUPLEX, 0.62, (255, 255, 255), 2, cv2.LINE_AA)
 
-            # 2. CRONÓMETRO DE POSE SOSTENIDA (0.5s PARA ACTIVAR BUCLE CONTINUO)
+            # 2. ESTADO DE DISPARO ÚNICO (7 POSES DEFINIDAS, SIN BUCLE CONTINUO)
             trans_y = 12 + card_h + 10
             trans_h = 74
             cv2.rectangle(canvas, (LEFT_W + 12, trans_y), (WIDTH - 12, trans_y + trans_h), (22, 28, 38), -1)
 
-            hold_bdr_col = (0, 255, 120) if pose_activated else ((0, 190, 255) if held_duration > 0.1 else (60, 70, 85))
-            cv2.rectangle(canvas, (LEFT_W + 12, trans_y), (WIDTH - 12, trans_y + trans_h), hold_bdr_col, 2 if pose_activated else 1)
+            is_active_pose = (not is_calibrating) and (pred_action != "idle")
+            hold_bdr_col = (0, 255, 120) if is_active_pose else (60, 70, 85)
+            cv2.rectangle(canvas, (LEFT_W + 12, trans_y), (WIDTH - 12, trans_y + trans_h), hold_bdr_col, 2 if is_active_pose else 1)
 
             if is_calibrating and has_body:
                 cal_elapsed = now - body_detected_since
@@ -520,27 +658,24 @@ def main():
                 cv2.putText(canvas, "Evitando animaciones fantasma al entrar al campo del Kinect...",
                             (rx, trans_y + 38), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (160, 180, 200), 1, cv2.LINE_AA)
             else:
-                pct_hold = min(1.0, held_duration / max(0.1, required_hold_time))
-                bar_w = int((WIDTH - LEFT_W - 50) * pct_hold)
-                bar_color = (0, 240, 100) if pose_activated else (0, 200, 255)
-                cv2.rectangle(canvas, (rx, trans_y + 46), (rx + bar_w, trans_y + 62), bar_color, -1)
+                bar_full = WIDTH - LEFT_W - 50
                 cv2.rectangle(canvas, (rx, trans_y + 46), (WIDTH - 30, trans_y + 62), (70, 80, 95), 1)
-
-                if pred_action != "idle":
-                    if pose_activated:
-                        cv2.putText(canvas, f"POSE FIJADA: REPITIENDO ATAQUE EN UNITY ({held_duration:.1f}s)",
-                                    (rx, trans_y + 24), cv2.FONT_HERSHEY_DUPLEX, 0.44, (0, 255, 120), 1, cv2.LINE_AA)
-                        cv2.putText(canvas, "Bucle continuo activo. Cambiar de posicion detiene el ataque.",
-                                    (rx, trans_y + 38), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (180, 230, 200), 1, cv2.LINE_AA)
-                    else:
-                        cv2.putText(canvas, f"MANTEN LA POSE: {held_duration:.2f}s / {required_hold_time:.1f}s ({int(pct_hold*100)}%)",
-                                    (rx, trans_y + 24), cv2.FONT_HERSHEY_DUPLEX, 0.44, (0, 210, 255), 1, cv2.LINE_AA)
-                        cv2.putText(canvas, f"Sosteniendo postura por {required_hold_time:.1f}s para activar repeticion constante.",
-                                    (rx, trans_y + 38), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (160, 180, 200), 1, cv2.LINE_AA)
+                if pred_action in attack_poses:
+                    cv2.rectangle(canvas, (rx, trans_y + 46), (rx + bar_full, trans_y + 62), (0, 240, 100), -1)
+                    cv2.putText(canvas, f"GOLPE DISPARADO 1 VEZ: {pred_action.upper()} (#{trigger_id})",
+                                (rx, trans_y + 24), cv2.FONT_HERSHEY_DUPLEX, 0.44, (0, 255, 120), 1, cv2.LINE_AA)
+                    cv2.putText(canvas, "Sin repeticion continua. Vuelve a IDLE o cambia de pose para otro golpe.",
+                                (rx, trans_y + 38), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (180, 230, 200), 1, cv2.LINE_AA)
+                elif pred_action in ("crouch", "block"):
+                    cv2.rectangle(canvas, (rx, trans_y + 46), (rx + bar_full, trans_y + 62), (0, 200, 255), -1)
+                    cv2.putText(canvas, f"POSTURA ACTIVA: {pred_action.upper()}",
+                                (rx, trans_y + 24), cv2.FONT_HERSHEY_DUPLEX, 0.44, (0, 220, 255), 1, cv2.LINE_AA)
+                    cv2.putText(canvas, "El personaje mantiene agachado/bloqueo hasta volver a IDLE.",
+                                (rx, trans_y + 38), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (170, 210, 235), 1, cv2.LINE_AA)
                 else:
-                    cv2.putText(canvas, f"REPOSO (IDLE): Haz una pose y mantenla {required_hold_time:.1f}s",
+                    cv2.putText(canvas, "GUARDIA NEUTRAL (IDLE): Haz cualquiera de las 7 poses",
                                 (rx, trans_y + 24), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (150, 170, 190), 1, cv2.LINE_AA)
-                    cv2.putText(canvas, "Ryu permanece en guardia neutral sin disparar golpes solos.",
+                    cv2.putText(canvas, "Cada pose de ataque reproduce su animacion 1 sola vez al instante.",
                                 (rx, trans_y + 38), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (130, 145, 165), 1, cv2.LINE_AA)
 
             # 3. GRÁFICO DE BARRAS DE PROBABILIDAD (7 CLASES DE COMBATE)
@@ -561,7 +696,7 @@ def main():
                 is_runner_up = (i == 1)
 
                 if is_winner:
-                    b_color = (0, 220, 120) if pose_activated else (0, 200, 255)
+                    b_color = (0, 220, 120) if is_active_pose else (0, 200, 255)
                     txt_col = (255, 255, 255)
                 elif is_runner_up:
                     b_color = (0, 140, 200)
@@ -624,10 +759,14 @@ def main():
             cv2.putText(canvas, f"• Altura Pelvis-Piso: {max_ank_d:.2f} (Crouch <= 0.72) | Guardia Pecho: {wr_chest:+.2f}",
                         (rx, tele_y + 56), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (210, 220, 230), 1, cv2.LINE_AA)
 
-            # Barra inferior con ayuda
+            # Barra inferior con ayuda y métricas de filtrado
             cv2.rectangle(canvas, (0, HEIGHT - 26), (WIDTH, HEIGHT), (14, 16, 22), -1)
-            help_txt = "SF3 Static Posture Studio | [Q]/[ESC] Salir | En modo Mock: [1-7] Fijar postura sostenida"
-            cv2.putText(canvas, help_txt, (16, HEIGHT - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (140, 155, 175), 1, cv2.LINE_AA)
+            outliers_n = filter_chain.median.outliers_rejected_total
+            help_txt = (
+                f"GPU: {gpu_report.selected_name} | Filtro: Mediana(w={filter_cfg.median_window})+{args.filter} "
+                f"(Outliers={outliers_n}) | [Q]/[ESC] Salir | Mock:[1-7]"
+            )
+            cv2.putText(canvas, help_txt, (16, HEIGHT - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.36, (140, 155, 175), 1, cv2.LINE_AA)
 
             cv2.imshow(WINDOW_NAME, canvas)
 
@@ -650,18 +789,22 @@ def main():
 
     finally:
         print("\n🛑 Deteniendo Live Classifier...")
+        worker.stop()
+        if configured_tracker is not None:
+            configured_tracker.close()
         if stream_sock is not None:
             try:
                 stream_sock.close()
             except Exception:
                 pass
-        if not use_mock and device:
+        if not use_mock and device is not None:
             try:
                 device.close()
             except Exception:
                 pass
-        cv2.destroyAllWindows()
-        print("✅ Sensor y ventana liberados exitosamente.")
+        if not args.headless:
+            cv2.destroyAllWindows()
+        print("✅ Hilo asíncrono, tracker GPU, sensor y ventana liberados exitosamente.")
 
 
 if __name__ == "__main__":

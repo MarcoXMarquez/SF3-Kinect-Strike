@@ -1,5 +1,5 @@
 """
-Street Fighter III: 3rd Strike - Kinect Static Posture & Kinematic Feature Extractor
+KINECT STRIKE 2D - Kinect Static Posture & Kinematic Feature Extractor
 Módulo matemático para cálculo de características posturales y geométricas 3D
 a partir de secuencias de articulaciones del Azure Kinect Body Tracking SDK.
 Optimizado para detección de Poses Sostenidas (Held Poses) invariante a la velocidad.

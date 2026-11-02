@@ -19,6 +19,13 @@ public struct KinectGesturePacket
     public float hold_duration;
     public bool is_holding_active;
     public float z_distance;
+
+    // Campos opcionales de telemetría de optimización y disparo único (retrocompatibles)
+    public int trigger_id;
+    public int seq;
+    public float tracker_ms;
+    public string backend;
+    public string ir_status;
 }
 
 /// <summary>
@@ -42,10 +49,14 @@ public class KinectUDPReceiver : MonoBehaviour
     [SerializeField] private float currentHoldDuration = 0f;
     [SerializeField] private bool isHoldingActive = false;
     [SerializeField] private int totalPacketsReceived = 0;
+    [SerializeField] private float latestTrackerMs = 0f;
+    [SerializeField] private string activeGpuBackend = "Auto";
+    [SerializeField] private string irEnvironmentStatus = "OK";
 
     private UdpClient udpClient;
     private IPEndPoint remoteEndPoint;
     private float lastPacketTime = -999f;
+    private int lastSequenceNumber = -1;
     private KinectGesturePacket latestPacket;
 
     public bool IsConnected => (Time.time - lastPacketTime) < 1.6f;
@@ -58,6 +69,11 @@ public class KinectUDPReceiver : MonoBehaviour
     public bool IsHoldingActive => latestPacket.is_holding_active;
     public double Timestamp => latestPacket.timestamp;
     public int TotalPackets => totalPacketsReceived;
+    public int TriggerId => latestPacket.trigger_id;
+    public int LatestSequence => latestPacket.seq;
+    public float TrackerInferenceMs => latestPacket.tracker_ms;
+    public string ActiveBackend => string.IsNullOrEmpty(latestPacket.backend) ? "K4ABT" : latestPacket.backend;
+    public string IrEnvironmentStatus => string.IsNullOrEmpty(latestPacket.ir_status) ? "OK" : latestPacket.ir_status;
 
     private void Awake()
     {
@@ -106,6 +122,16 @@ public class KinectUDPReceiver : MonoBehaviour
                     string json = Encoding.UTF8.GetString(rawData);
                     KinectGesturePacket pkt = JsonUtility.FromJson<KinectGesturePacket>(json);
 
+                    // Descartar paquetes UDP desordenados salvo reinicio del emisor (seq pequeño)
+                    if (pkt.seq > 5 && lastSequenceNumber > 0 && pkt.seq < lastSequenceNumber && (lastSequenceNumber - pkt.seq) < 300)
+                    {
+                        continue;
+                    }
+                    if (pkt.seq > 0)
+                    {
+                        lastSequenceNumber = pkt.seq;
+                    }
+
                     latestPacket = pkt;
                     latestAction = pkt.action;
                     latestConfidence = pkt.confidence;
@@ -113,6 +139,9 @@ public class KinectUDPReceiver : MonoBehaviour
                     playerDistanceZ = pkt.z_distance;
                     currentHoldDuration = pkt.hold_duration;
                     isHoldingActive = pkt.is_holding_active;
+                    latestTrackerMs = pkt.tracker_ms;
+                    if (!string.IsNullOrEmpty(pkt.backend)) activeGpuBackend = pkt.backend;
+                    if (!string.IsNullOrEmpty(pkt.ir_status)) irEnvironmentStatus = pkt.ir_status;
                     lastPacketTime = Time.time;
                     totalPacketsReceived++;
                 }

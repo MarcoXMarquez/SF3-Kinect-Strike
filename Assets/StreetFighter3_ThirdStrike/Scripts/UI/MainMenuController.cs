@@ -13,7 +13,7 @@ namespace StreetFighter3.UI
     }
 
     /// <summary>
-    /// Controlador del Menú Principal arcade de Street Fighter III.
+    /// Controlador del Menú Principal arcade de KINECT STRIKE 2D.
     /// Soporta navegación 100% por teclado, submenús jerárquicos (Modo Historia, Duelos Versus, Minijuegos),
     /// efectos de cursor/pulsación CPS-3 y transición hacia la pantalla de carga.
     /// </summary>

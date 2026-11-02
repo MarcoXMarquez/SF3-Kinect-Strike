@@ -1,5 +1,5 @@
 """
-SF3: 3rd Strike - Auditoria y Correccion Integral de Paletas Corruptas
+KINECT STRIKE 2D - Auditoria y Correccion Integral de Paletas Corruptas
 ======================================================================
 Este script implementa el proceso automatizado de 4 fases:
 - Fase 1: Extraccion de Firmas de Color Canonicas (Ground Truth) desde stance/0.png.
@@ -266,7 +266,7 @@ def generate_contact_sheet(ryu_dir, flagged_actions, output_path):
     draw = ImageDraw.Draw(sheet)
 
     # Titulo
-    draw.text((20, 15), "STREET FIGHTER III: 3RD STRIKE - AUDITORIA VISUAL DE PALETAS (RYU)", fill=(255, 215, 0, 255))
+    draw.text((20, 15), "KINECT STRIKE 2D - AUDITORIA VISUAL DE PALETAS (RYU)", fill=(255, 215, 0, 255))
     draw.text((20, 35), "Verificacion de Gi blanco (#F6F6F6) y Piel melocoton en acciones corregidas y sanas", fill=(180, 180, 190, 255))
 
     for idx, (act_name, label, tile_im) in enumerate(tiles):
@@ -305,7 +305,7 @@ def generate_contact_sheet(ryu_dir, flagged_actions, output_path):
 
 def main():
     print("=" * 80)
-    print("STREET FIGHTER III: 3RD STRIKE - AUDITORIA Y CORRECCION INTEGRAL DE PALETAS")
+    print("KINECT STRIKE 2D - AUDITORIA Y CORRECCION INTEGRAL DE PALETAS")
     print("=" * 80)
 
     total_folders = 0

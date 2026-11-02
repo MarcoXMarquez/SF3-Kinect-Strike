@@ -1,5 +1,5 @@
 """
-SF3: 3rd Strike - Automated Zweifuss Sprite Extractor & LP Palette Converter
+KINECT STRIKE 2D - Automated Zweifuss Sprite Extractor & LP Palette Converter
 =============================================================================
 This tool downloads 100% official Capcom LP (Light Punch / Player 1) sprites
 directly from the Zweifuss repository (https://www.justnopoint.com/zweifuss/),
@@ -449,7 +449,7 @@ def main():
         configs_to_run = [c for c in CHAR_CONFIGS if target_char.lower() in c['folder'].lower() or target_char.lower() in c['slug'].lower()]
         
     print("=" * 70)
-    print("STREET FIGHTER III: 3RD STRIKE - AUTONOMOUS ZWEIFUSS INGESTION")
+    print("KINECT STRIKE 2D - AUTONOMOUS ZWEIFUSS INGESTION")
     print(f"Target characters: {len(configs_to_run)}")
     print("=" * 70)
     

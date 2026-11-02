@@ -1,29 +1,24 @@
 using UnityEngine;
 
 /// <summary>
-/// Adaptador de entrada Somatosensorial (Kinect + Machine Learning) para Ryu en el Modo Historia de SF3.
-/// Implementa IFighterInput con detección geométrica de Pose Sostenida (0.5 segundos):
-/// - Incluye un periodo de estabilización inicial (1.5s) cuando el Kinect detecta al jugador por primera vez
-///   para evitar animaciones espontáneas al entrar en escena.
-/// - Al mantener una postura física (puño, patada, agacharse, bloqueo) por 0.5 segundos, se dispara la animación.
-/// - Mientras se mantenga dicha postura, la animación se repite constantemente en bucle.
-/// - Al cambiar de posición física o volver a reposo (idle), el bucle de ataque se detiene inmediatamente.
+/// Adaptador de entrada Somatosensorial (Kinect + Machine Learning) para las 7 poses definidas:
+/// idle, punch_left, punch_right, kick_left, kick_right, crouch, block.
+/// Modo Disparo Único (SIN bucle continuo):
+/// - Cada pose de ataque (puño/patada) reproduce su animación EXACTAMENTE UNA VEZ al adoptarla.
+/// - Para volver a golpear, el jugador regresa a guardia (idle) o cambia a otra pose distinta.
+/// - Las posturas defensivas (crouch, block) se mantienen activas mientras se conserve la postura física.
 /// </summary>
 public class KinectFighterInput : MonoBehaviour, IFighterInput
 {
     [Header("Receptor de Telemetría UDP")]
     [SerializeField] private KinectUDPReceiver receiver;
 
-    [Header("Activación por Pose Sostenida (0.5 segundos)")]
-    [Tooltip("Tiempo en segundos que se debe mantener la postura continua para activar el ataque (default: 0.5s).")]
-    [Range(0.1f, 4.0f)]
-    [SerializeField] private float poseHoldDurationRequired = 0.5f;
-
+    [Header("Detección de las 7 Poses (Disparo Único)")]
     [Tooltip("Umbral mínimo de certeza del clasificador postural para validar la pose (48%).")]
     [SerializeField] private float minConfidenceThreshold = 0.48f;
 
-    [Tooltip("Tiempo de estabilización inicial (en segundos) al detectar un cuerpo para evitar animaciones espontáneas.")]
-    [SerializeField] private float bodyWarmupGracePeriod = 1.5f;
+    [Tooltip("Breve estabilización inicial al entrar al campo del Kinect (default: 0.4s).")]
+    [SerializeField] private float bodyWarmupGracePeriod = 0.4f;
 
     [Header("Auto-Spacing Asistido (Opcional con F2)")]
     [Tooltip("Desactivado por defecto para que Ryu no camine solo al iniciar la pelea. Activar con [F2].")]
@@ -36,14 +31,15 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
     [Header("HUD de Telemetría Somatosensorial")]
     [SerializeField] private bool showHUD = true;
 
-    // Estados de seguimiento de pose sostenida y estabilización inicial
     [Header("Estado en Tiempo Real (Debug)")]
-    [SerializeField] private string currentHeldAction = "idle";
-    [SerializeField] private float currentHoldTimer = 0f;
+    [SerializeField] private string currentPose = "idle";
+    [SerializeField] private string pendingAttackPose = "";
+    [SerializeField] private bool attackConsumedForCurrentPose = false;
     [SerializeField] private float bodyWarmupTimer = 0f;
     [SerializeField] private bool isCalibratingBody = true;
-    [SerializeField] private bool isPoseActive = false;
-    private bool jumpConsumed = false;
+
+    private string previousDetectedPose = "idle";
+    private int lastConsumedTriggerId = -1;
 
     // Caché de teclas de teclado (Fallback híbrido P2 / Ryu)
     private readonly KeyCode[] ryuLightPunchKeys = { KeyCode.Keypad1, KeyCode.Alpha7, KeyCode.B, KeyCode.J };
@@ -81,7 +77,7 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
 
     public void SetPoseHoldRequiredTime(float seconds)
     {
-        poseHoldDurationRequired = Mathf.Clamp(seconds, 0.1f, 5.0f);
+        // Mantenido por retrocompatibilidad de API; el modo continuo fue eliminado.
     }
 
     private void EnsureReceiver()
@@ -103,42 +99,57 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
 
     private void Update()
     {
-        // Atajos en tiempo de ejecución
         if (Input.GetKeyDown(KeyCode.F1)) showHUD = !showHUD;
         if (Input.GetKeyDown(KeyCode.F2)) autoSpacingEnabled = !autoSpacingEnabled;
-        if (Input.GetKeyDown(KeyCode.F3)) poseHoldDurationRequired = Mathf.Max(0.1f, poseHoldDurationRequired - 0.1f);
-        if (Input.GetKeyDown(KeyCode.F4)) poseHoldDurationRequired = Mathf.Min(4.0f, poseHoldDurationRequired + 0.1f);
 
-        UpdatePoseHoldTracking();
+        UpdateSingleShotPoseTracking();
+    }
+
+    private static bool IsAttackPose(string action)
+    {
+        return action == "punch_left" ||
+               action == "punch_right" ||
+               action == "kick_left" ||
+               action == "kick_right";
+    }
+
+    private static bool IsDefinedPose(string action)
+    {
+        return action == "idle" ||
+               action == "punch_left" ||
+               action == "punch_right" ||
+               action == "kick_left" ||
+               action == "kick_right" ||
+               action == "crouch" ||
+               action == "block";
     }
 
     /// <summary>
-    /// Rastrea cuánto tiempo el jugador mantiene físicamente la misma posición.
-    /// Incluye estabilización inicial (bodyWarmupGracePeriod) cuando el sensor recién detecta al jugador
-    /// para evitar que dispare animaciones por su cuenta al inicio.
+    /// Evalúa las 7 poses definidas en modo Disparo Único (Edge-Triggered):
+    /// cada entrada a una pose de ataque arma un único golpe sin repetición continua.
     /// </summary>
-    private void UpdatePoseHoldTracking()
+    private void UpdateSingleShotPoseTracking()
     {
         if (receiver == null || !receiver.IsConnected || !receiver.HasBody)
         {
             bodyWarmupTimer = 0f;
             isCalibratingBody = true;
-            currentHeldAction = "idle";
-            currentHoldTimer = 0f;
-            isPoseActive = false;
-            jumpConsumed = false;
+            currentPose = "idle";
+            previousDetectedPose = "idle";
+            pendingAttackPose = "";
+            attackConsumedForCurrentPose = false;
             return;
         }
 
-        // 1. Periodo de estabilización al detectar el cuerpo por primera vez
         if (bodyWarmupTimer < bodyWarmupGracePeriod)
         {
             bodyWarmupTimer += Time.deltaTime;
             isCalibratingBody = true;
-            currentHeldAction = "idle";
-            currentHoldTimer = 0f;
-            isPoseActive = false;
-            jumpConsumed = false;
+            currentPose = "idle";
+            previousDetectedPose = "idle";
+            pendingAttackPose = "";
+            attackConsumedForCurrentPose = false;
+            lastConsumedTriggerId = receiver.TriggerId;
             return;
         }
 
@@ -147,47 +158,68 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
         string detectedAction = receiver.CurrentAction;
         float conf = receiver.CurrentConfidence;
 
-        // Si la confianza es menor al umbral, tratar como reposo (idle)
-        if (conf < minConfidenceThreshold)
+        if (!IsDefinedPose(detectedAction) || conf < minConfidenceThreshold)
         {
             detectedAction = "idle";
         }
 
-        // 2. Si la postura física cambia o regresa a reposo (idle)
-        if (detectedAction != currentHeldAction)
+        currentPose = detectedAction;
+        int remoteTriggerId = receiver.TriggerId;
+
+        // Rearmar disparo único únicamente al entrar a una nueva pose de ataque (o nuevo trigger_id)
+        bool poseChanged = (detectedAction != previousDetectedPose);
+        bool newRemoteTrigger = (remoteTriggerId > 0 && remoteTriggerId != lastConsumedTriggerId);
+
+        if (IsAttackPose(detectedAction))
         {
-            currentHeldAction = detectedAction;
-            currentHoldTimer = 0f;
-            isPoseActive = false;
-            jumpConsumed = false;
+            if (poseChanged || newRemoteTrigger)
+            {
+                pendingAttackPose = detectedAction;
+                attackConsumedForCurrentPose = false;
+            }
         }
         else
         {
-            // Se mantiene la misma postura física continua
-            if (detectedAction != "idle")
-            {
-                currentHoldTimer += Time.deltaTime;
-
-                // Activar repetición en bucle al alcanzar el tiempo requerido (0.5s)
-                if (currentHoldTimer >= poseHoldDurationRequired)
-                {
-                    isPoseActive = true;
-                }
-            }
-            else
-            {
-                currentHoldTimer = 0f;
-                isPoseActive = false;
-                jumpConsumed = false;
-            }
+            // Al volver a idle, crouch o block se limpia el ataque pendiente y queda listo para el siguiente golpe
+            pendingAttackPose = "";
+            attackConsumedForCurrentPose = false;
         }
+
+        previousDetectedPose = detectedAction;
     }
 
-    #region Implementación de IFighterInput
+    private bool ConsumeSingleAttackIfMatching(string expectedPose)
+    {
+        if (!isCalibratingBody && !attackConsumedForCurrentPose && pendingAttackPose == expectedPose)
+        {
+            attackConsumedForCurrentPose = true;
+            pendingAttackPose = "";
+            if (receiver != null)
+            {
+                lastConsumedTriggerId = receiver.TriggerId;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    #region Implementación de IFighterInput (Solo 7 Poses Definidas)
+
+    public bool IsKinectCrouching => !isCalibratingBody && currentPose == "crouch";
+    public bool IsKinectBlocking => !isCalibratingBody && currentPose == "block";
+
+    public bool TryConsumeKinectAttack(out FighterAttackType attackType)
+    {
+        if (ConsumeSingleAttackIfMatching("punch_left"))  { attackType = FighterAttackType.LightPunch; return true; }
+        if (ConsumeSingleAttackIfMatching("punch_right")) { attackType = FighterAttackType.HeavyPunch; return true; }
+        if (ConsumeSingleAttackIfMatching("kick_left"))   { attackType = FighterAttackType.LightKick;  return true; }
+        if (ConsumeSingleAttackIfMatching("kick_right"))  { attackType = FighterAttackType.HeavyKick;  return true; }
+        attackType = FighterAttackType.None;
+        return false;
+    }
 
     public float GetHorizontalAxis()
     {
-        // 1. Prioridad: Teclado Fallback manual (Flechas)
         bool kbdRight = Input.GetKey(KeyCode.RightArrow);
         bool kbdLeft  = Input.GetKey(KeyCode.LeftArrow);
         if (kbdRight || kbdLeft)
@@ -195,7 +227,6 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
             return (kbdRight ? 1f : 0f) - (kbdLeft ? 1f : 0f);
         }
 
-        // 2. Auto-Spacing Asistido (Solo si el usuario lo activa con [F2] y no está calibrando)
         if (autoSpacingEnabled && !isCalibratingBody && opponent != null)
         {
             if (IsCrouching() || IsBlocking())
@@ -207,14 +238,8 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
             float absDist = Mathf.Abs(dx);
             float dir = Mathf.Sign(dx);
 
-            if (absDist > optimalDistanceMax)
-            {
-                return dir * 1.0f;
-            }
-            if (absDist < optimalDistanceMin)
-            {
-                return -dir * 1.0f;
-            }
+            if (absDist > optimalDistanceMax) return dir * 1.0f;
+            if (absDist < optimalDistanceMin) return -dir * 1.0f;
             return 0f;
         }
 
@@ -228,59 +253,48 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
 
     public bool IsCrouching()
     {
-        bool kinectCrouch = !isCalibratingBody && isPoseActive && currentHeldAction == "crouch";
+        bool kinectCrouch = !isCalibratingBody && currentPose == "crouch";
         bool kbdCrouch = Input.GetKey(KeyCode.DownArrow);
         return kinectCrouch || kbdCrouch;
     }
 
     public bool IsJumping()
     {
-        bool kinectJump = false;
-        if (!isCalibratingBody && isPoseActive && currentHeldAction == "jump" && !jumpConsumed)
-        {
-            kinectJump = true;
-            jumpConsumed = true;
-        }
-
-        bool kbdJump = Input.GetKeyDown(KeyCode.UpArrow);
-        return kinectJump || kbdJump;
+        // Salto solo por teclado (no forma parte de las 7 poses definidas del clasificador)
+        return Input.GetKeyDown(KeyCode.UpArrow);
     }
 
     public bool IsBlocking()
     {
-        bool kinectBlock = !isCalibratingBody && isPoseActive && currentHeldAction == "block";
+        bool kinectBlock = !isCalibratingBody && currentPose == "block";
         bool kbdBlock = Input.GetKey(KeyCode.RightShift) || Input.GetKey(KeyCode.Keypad0);
         return kinectBlock || kbdBlock;
     }
 
     public bool WasLightPunchPressed()
     {
-        // Se repite constantemente en bucle mientras la pose punch_left esté activa (>= 0.5s)
-        bool gesture = !isCalibratingBody && isPoseActive && currentHeldAction == "punch_left";
+        bool gesture = ConsumeSingleAttackIfMatching("punch_left");
         bool kbd = CheckKeyList(ryuLightPunchKeys);
         return gesture || kbd;
     }
 
     public bool WasHeavyPunchPressed()
     {
-        // Se repite constantemente en bucle mientras la pose punch_right esté activa (>= 0.5s)
-        bool gesture = !isCalibratingBody && isPoseActive && currentHeldAction == "punch_right";
+        bool gesture = ConsumeSingleAttackIfMatching("punch_right");
         bool kbd = CheckKeyList(ryuHeavyPunchKeys);
         return gesture || kbd;
     }
 
     public bool WasLightKickPressed()
     {
-        // Se repite constantemente en bucle mientras la pose kick_left esté activa (>= 0.5s)
-        bool gesture = !isCalibratingBody && isPoseActive && currentHeldAction == "kick_left";
+        bool gesture = ConsumeSingleAttackIfMatching("kick_left");
         bool kbd = CheckKeyList(ryuLightKickKeys);
         return gesture || kbd;
     }
 
     public bool WasHeavyKickPressed()
     {
-        // Se repite constantemente en bucle mientras la pose kick_right esté activa (>= 0.5s)
-        bool gesture = !isCalibratingBody && isPoseActive && currentHeldAction == "kick_right";
+        bool gesture = ConsumeSingleAttackIfMatching("kick_right");
         bool kbd = CheckKeyList(ryuHeavyKickKeys);
         return gesture || kbd;
     }
@@ -331,8 +345,7 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
         float confidence = receiver != null ? receiver.CurrentConfidence : 0f;
         float distZ = receiver != null ? receiver.ZDistance : 0f;
 
-        // Tarjeta lateral derecha CPS-3
-        Rect hudRect = new Rect(650, 72, 290, 135);
+        Rect hudRect = new Rect(650, 72, 290, 120);
         GUI.color = new Color(0.04f, 0.05f, 0.08f, 0.90f);
         GUI.DrawTexture(hudRect, Texture2D.whiteTexture);
 
@@ -340,11 +353,9 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
             ? new Color(0.8f, 0.4f, 0.2f, 1f)
             : isCalibratingBody
                 ? new Color(0.3f, 0.8f, 1.0f, 1f)
-                : isPoseActive
+                : currentPose != "idle"
                     ? new Color(0.1f, 1.0f, 0.45f, 1f)
-                    : currentHeldAction != "idle"
-                        ? new Color(1.0f, 0.85f, 0.2f, 1f)
-                        : new Color(0.4f, 0.75f, 1.0f, 1f);
+                    : new Color(0.4f, 0.75f, 1.0f, 1f);
 
         GUI.color = borderColor;
         GUI.DrawTexture(new Rect(hudRect.x, hudRect.y, hudRect.width, 3), Texture2D.whiteTexture);
@@ -359,7 +370,7 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
             fontStyle = FontStyle.Bold
         };
         titleStyle.normal.textColor = borderColor;
-        string statusText = online ? "● KINECT STRIKE: ONLINE (UDP 5005)" : "○ KINECT STRIKE: ESPERANDO PYTHON...";
+        string statusText = online ? "● KINECT STRIKE 2D: 7 POSES (1x GOLPE)" : "○ KINECT STRIKE 2D: ESPERANDO PYTHON...";
         GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 6, 275, 18), statusText, titleStyle);
 
         GUIStyle bodyStyle = new GUIStyle(GUI.skin.label)
@@ -372,63 +383,34 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
         string gestureLine = !online
             ? "Ejecuta: python Tools/test_live_kinect_classifier.py"
             : isCalibratingBody
-                ? (hasBody ? $"Estabilizando esqueleto inicial... ({bodyWarmupTimer:F1}s)" : "Párate frente al Kinect (1.8m - 2.8m)")
-                : $"Pose Detectada: {currentHeldAction.ToUpper()} ({confidence * 100:F0}%) | Z: {distZ:F2}m";
+                ? (hasBody ? $"Estabilizando esqueleto... ({bodyWarmupTimer:F1}s)" : "Párate frente al Kinect (1.5m - 3.2m)")
+                : $"Pose Activa: {currentPose.ToUpper()} ({confidence * 100:F0}%) | Z: {distZ:F2}m";
         GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 26, 275, 16), gestureLine, bodyStyle);
 
-        // Barra de progreso de pose sostenida o calibración
-        float pct = isCalibratingBody
-            ? Mathf.Clamp01(bodyWarmupTimer / Mathf.Max(0.1f, bodyWarmupGracePeriod))
-            : Mathf.Clamp01(currentHoldTimer / Mathf.Max(0.1f, poseHoldDurationRequired));
-        Rect barBg = new Rect(hudRect.x + 8, hudRect.y + 46, 274, 14);
-        GUI.color = new Color(0.15f, 0.18f, 0.25f, 1f);
-        GUI.DrawTexture(barBg, Texture2D.whiteTexture);
-
-        Color barColor = isCalibratingBody
-            ? new Color(0.2f, 0.75f, 1.0f, 1f)
-            : isPoseActive
-                ? new Color(0.1f, 0.95f, 0.4f, 1f)
-                : new Color(1.0f, 0.75f, 0.15f, 1f);
-        GUI.color = barColor;
-        GUI.DrawTexture(new Rect(barBg.x, barBg.y, barBg.width * pct, barBg.height), Texture2D.whiteTexture);
-        GUI.color = Color.white;
-
-        string holdText = isCalibratingBody
-            ? "Calibrando postura base (sin disparos falsos)..."
-            : isPoseActive
-                ? $"¡POSE FIJADA! REPITIENDO EN BUCLE ({currentHoldTimer:F1}s)"
-                : currentHeldAction != "idle"
-                    ? $"Manteniendo: {currentHoldTimer:F1}s / {poseHoldDurationRequired:F1}s ({pct * 100:F0}%)"
-                    : $"Reposo: Mantén una pose por {poseHoldDurationRequired:F1}s para atacar";
+        string modeDetail = !online || isCalibratingBody
+            ? "Modo Disparo Único: sin bucle continuo."
+            : IsAttackPose(currentPose)
+                ? "⚡ Golpe ejecutado 1 vez (vuelve a IDLE para otro)"
+                : currentPose == "crouch" || currentPose == "block"
+                    ? $"🛡️ Manteniendo {currentPose.ToUpper()}"
+                    : "🥋 Guardia neutral (IDLE) lista";
 
         GUIStyle holdStyle = new GUIStyle(bodyStyle)
         {
             fontSize = 9,
             fontStyle = FontStyle.Bold
         };
-        holdStyle.normal.textColor = isPoseActive ? new Color(0.2f, 1f, 0.5f) : (currentHeldAction != "idle" ? new Color(1f, 0.9f, 0.3f) : new Color(0.7f, 0.8f, 0.9f));
-        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 64, 275, 16), holdText, holdStyle);
+        holdStyle.normal.textColor = currentPose != "idle" ? new Color(0.2f, 1f, 0.5f) : new Color(0.7f, 0.8f, 0.9f);
+        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 48, 275, 16), modeDetail, holdStyle);
 
-        string spacingLine = autoSpacingEnabled
-            ? "Auto-Spacing: ON [F2]"
-            : "Auto-Spacing: OFF [F2]";
+        string spacingLine = autoSpacingEnabled ? "Auto-Spacing: ON [F2]" : "Auto-Spacing: OFF [F2]";
         GUIStyle spacingStyle = new GUIStyle(bodyStyle);
         spacingStyle.normal.textColor = autoSpacingEnabled ? new Color(0.4f, 0.85f, 1f) : new Color(0.7f, 0.7f, 0.7f);
-        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 82, 275, 16), spacingLine + " | Flechas: Mover", spacingStyle);
+        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 70, 275, 16), spacingLine + " | Flechas: Mover", spacingStyle);
 
-        GUIStyle hintStyle = new GUIStyle(bodyStyle)
-        {
-            fontSize = 8
-        };
-        hintStyle.normal.textColor = new Color(0.85f, 0.85f, 0.6f);
-        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 100, 275, 14), "Cambiar de posición detiene el bucle al instante.", hintStyle);
-
-        GUIStyle footerStyle = new GUIStyle(bodyStyle)
-        {
-            fontSize = 8
-        };
+        GUIStyle footerStyle = new GUIStyle(bodyStyle) { fontSize = 8 };
         footerStyle.normal.textColor = new Color(0.6f, 0.65f, 0.75f);
-        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 116, 275, 14), $"[F1] HUD | [F2] Auto-Walk | [F3/F4] Hold ({poseHoldDurationRequired:F1}s)", footerStyle);
+        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 94, 275, 14), "[F1] Ocultar HUD | [F2] Auto-Walk", footerStyle);
 
         GUI.matrix = old;
     }

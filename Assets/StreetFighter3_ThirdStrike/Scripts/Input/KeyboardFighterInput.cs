@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// Adaptador de teclado para el sistema de entrada de KINET STRIKE.
+/// Adaptador de teclado para el sistema de entrada de KINECT STRIKE 2D.
 /// Permite jugar y testear el combate para 2 Jugadores separados sin requerir hardware físico de Kinect.
 /// </summary>
 public class KeyboardFighterInput : MonoBehaviour, IFighterInput

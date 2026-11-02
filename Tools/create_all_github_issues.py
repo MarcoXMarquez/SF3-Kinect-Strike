@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Script para crear masivamente las 36 Issues oficiales de Street Fighter III en GitHub
+Script para crear masivamente las 36 Issues oficiales de KINECT STRIKE 2D en GitHub
 asignadas a MarcoXMarquez, Sebastianzzzin y KevinCallo con sus Milestones y Labels.
 """
 

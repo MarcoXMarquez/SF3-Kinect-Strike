@@ -108,7 +108,7 @@ namespace StreetFighter3.Editor
                 new Color(0.85f, 0.75f, 0.35f, 0.85f), new Vector2(0f, 45f), new Vector2(1500f, 30f));
 
             Text mainTitle = CreateText("Header_MainTitle", headerObj.transform,
-                "STREET FIGHTER III: 3rd STRIKE", retroFont, 52, FontStyle.Bold,
+                "KINECT STRIKE 2D", retroFont, 52, FontStyle.Bold,
                 new Color(1f, 0.84f, 0.15f, 1f), new Vector2(0f, 5f), new Vector2(1500f, 65f));
 
             Text epTitle = CreateText("Header_EpisodeTitle", headerObj.transform,

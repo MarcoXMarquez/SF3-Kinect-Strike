@@ -1,5 +1,5 @@
 """
-Street Fighter III: 3rd Strike - Testeador en Vivo y Auditor de Sesgos ML
+KINECT STRIKE 2D - Testeador en Vivo y Auditor de Sesgos ML
 Script simple en Python para probar la detección en vivo del clasificador de gestos.
 Muestra en tiempo real:
 - Movimiento detectado y umbral de confianza (%).

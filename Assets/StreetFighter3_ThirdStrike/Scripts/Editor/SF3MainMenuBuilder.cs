@@ -112,10 +112,10 @@ namespace StreetFighter3.Editor
             titleRt.anchoredPosition = new Vector2(0f, -70f);
             titleRt.sizeDelta = new Vector2(1200f, 220f);
 
-            CreateText("Header_CPS3", titleObj.transform, "SOMATOSENSORY 3D COMBAT SYSTEM — CPS-3", retroFont, 20, FontStyle.Bold,
+            CreateText("Header_CPS3", titleObj.transform, "SOMATOSENSORY 2D COMBAT SYSTEM", retroFont, 20, FontStyle.Bold,
                 new Color(0.85f, 0.75f, 0.4f, 0.85f), new Vector2(0f, -20f), new Vector2(1000f, 30f));
 
-            CreateText("Title_SF3", titleObj.transform, "STREET FIGHTER III: 3rd STRIKE", retroFont, 68, FontStyle.Bold,
+            CreateText("Title_SF3", titleObj.transform, "KINECT STRIKE 2D", retroFont, 68, FontStyle.Bold,
                 new Color(1f, 0.82f, 0.15f, 1f), new Vector2(0f, -75f), new Vector2(1400f, 85f));
 
             CreateText("Subtitle_Strike", titleObj.transform, "KINECT 3D & ADAPTIVE AI FIGHTING SYSTEM", retroFont, 30, FontStyle.Bold,
@@ -301,7 +301,7 @@ namespace StreetFighter3.Editor
             CreateBorder(modalCard.transform, new Vector2(0f, 210f), new Vector2(750f, 3f), new Color(1f, 0.82f, 0.15f, 1f));
             CreateBorder(modalCard.transform, new Vector2(0f, -210f), new Vector2(750f, 3f), new Color(1f, 0.82f, 0.15f, 1f));
 
-            CreateText("Modal_Title", modalCard.transform, "MODO HISTORIA — KINET STRIKE", retroFont, 32, FontStyle.Bold,
+            CreateText("Modal_Title", modalCard.transform, "MODO HISTORIA — KINECT STRIKE 2D", retroFont, 32, FontStyle.Bold,
                 new Color(1f, 0.82f, 0.15f, 1f), new Vector2(0f, 140f), new Vector2(700f, 50f));
 
             CreateText("Modal_Desc", modalCard.transform,

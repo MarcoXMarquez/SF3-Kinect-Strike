@@ -2,7 +2,7 @@ using UnityEngine;
 using System.Collections;
 
 /// <summary>
-/// Probador interactivo de combate y máquina de estados para KINET STRIKE.
+/// Probador interactivo de combate y máquina de estados para KINECT STRIKE 2D.
 /// Soporta 2 Jugadores separados de forma independiente en el mismo teclado:
 /// - Jugador 1 (P1): [W/A/S/D] Mover/Saltar/Agacharse | [J/K] Puños | [L/O] Patadas | [U/I/Y/T] Especiales | [P] Parry
 /// - Jugador 2 (P2): [FLECHAS] Mover/Saltar/Agacharse | [Keypad 1/2 o B/N] Puños | [Keypad 4/5 o M/,] Patadas | [Keypad 7/8 o ./] Especiales | [RShift/Keypad 0] Parry
@@ -36,6 +36,8 @@ public class FighterAnimationTester : MonoBehaviour
 
     private Coroutine actionCoroutine;
     private Rigidbody2D rb;
+    private KinectFighterInput kinectInput;
+    private bool wasKinectBlocking;
 
     void Awake()
     {
@@ -57,6 +59,17 @@ public class FighterAnimationTester : MonoBehaviour
 
     void Start()
     {
+        // Conectar las 7 poses UDP al personaje del jugador (P1) en escenas de combate con Animator
+        // (sin interferir con Test_AzureKinect_Body que usa KinectPoseMatcher directo)
+        if (!isPlayer2 && FindFirstObjectByType<KinectPoseMatcher>() == null)
+        {
+            kinectInput = GetComponent<KinectFighterInput>();
+            if (kinectInput == null)
+            {
+                kinectInput = gameObject.AddComponent<KinectFighterInput>();
+                kinectInput.SetAutoSpacing(false);
+            }
+        }
         PlayIdle();
     }
 
@@ -90,15 +103,61 @@ public class FighterAnimationTester : MonoBehaviour
         bool jumpPressed;
         bool isCrouching;
 
+        bool isKinectBlockingNow = false;
+
         if (!isPlayer2)
         {
             // ==========================================
-            // JUGADOR 1: EXCLUSIVAMENTE W, A, S, D
+            // JUGADOR 1: TECLADO WASD + 7 POSES KINECT (DISPARO ÚNICO)
             // ==========================================
             rightPressed = Input.GetKey(KeyCode.D);
             leftPressed = Input.GetKey(KeyCode.A);
             jumpPressed = Input.GetKeyDown(KeyCode.W);
-            isCrouching = Input.GetKey(KeyCode.S);
+            bool kinectCrouch = (kinectInput != null && kinectInput.IsKinectCrouching);
+            isKinectBlockingNow = (kinectInput != null && kinectInput.IsKinectBlocking);
+            isCrouching = Input.GetKey(KeyCode.S) || kinectCrouch;
+
+            // Poses de ataque del Kinect (1 sola ejecución por pose, sin bucle continuo)
+            if (kinectInput != null && kinectInput.TryConsumeKinectAttack(out FighterAttackType kAttack))
+            {
+                wasKinectBlocking = false;
+                if (kAttack == FighterAttackType.LightPunch)
+                {
+                    ExecuteOneShotAction(isCrouching ? "crouch_light_punch" : "light_punch");
+                    return;
+                }
+                if (kAttack == FighterAttackType.HeavyPunch)
+                {
+                    ExecuteOneShotAction(isCrouching ? "crouch_heavy_punch" : (HasState("heavy_punch") ? "heavy_punch" : "medium_punch"));
+                    return;
+                }
+                if (kAttack == FighterAttackType.LightKick)
+                {
+                    ExecuteOneShotAction(isCrouching ? "crouch_light_kick" : "light_kick");
+                    return;
+                }
+                if (kAttack == FighterAttackType.HeavyKick)
+                {
+                    ExecuteOneShotAction(isCrouching ? "crouch_heavy_kick" : (HasState("heavy_kick") ? "heavy_kick" : "medium_kick"));
+                    return;
+                }
+            }
+
+            // Pose block del Kinect: si existe estado continuo lo mantiene, si es parry lo ejecuta 1 sola vez
+            if (isKinectBlockingNow && !HasState("block_standing"))
+            {
+                if (!wasKinectBlocking)
+                {
+                    wasKinectBlocking = true;
+                    if (HasState("parry_standing")) ExecuteOneShotAction("parry_standing");
+                    else if (HasState("parry_high")) ExecuteOneShotAction("parry_high");
+                    return;
+                }
+            }
+            else
+            {
+                wasKinectBlocking = false;
+            }
 
             // Puños P1 (J = Débil / Medio, K = Fuerte)
             if (Input.GetKeyDown(KeyCode.J))
@@ -283,6 +342,10 @@ public class FighterAnimationTester : MonoBehaviour
             transform.position += Vector3.left * (moveSpeed * Time.deltaTime);
             if (currentAnimation != "walk_backward") PlayLoop("walk_backward");
         }
+        else if (isKinectBlockingNow && HasState("block_standing"))
+        {
+            if (currentAnimation != "block_standing") PlayLoop("block_standing");
+        }
         else if (isCrouching)
         {
             if (currentAnimation != "crouch_idle") PlayLoop("crouch_idle");
@@ -414,7 +477,9 @@ public class FighterAnimationTester : MonoBehaviour
         isBusyWithAction = false;
         
         // Si sigue agachado, regresar a crouch_idle, si no a idle_stance
-        bool stillCrouching = !isPlayer2 ? Input.GetKey(KeyCode.S) : Input.GetKey(KeyCode.DownArrow);
+        bool stillCrouching = !isPlayer2
+            ? (Input.GetKey(KeyCode.S) || (kinectInput != null && kinectInput.IsKinectCrouching))
+            : Input.GetKey(KeyCode.DownArrow);
         if (stillCrouching)
         {
             PlayLoop("crouch_idle");

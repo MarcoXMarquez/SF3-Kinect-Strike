@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Script de Auto-Configuración del Entorno de Desarrollo para Street Fighter III Unity.
+Script de Auto-Configuración del Entorno de Desarrollo para KINECT STRIKE 2D Unity.
 Ejecuta este script al clonar el repositorio para verificar tu entorno y configurar tu perfil.
 Uso: python Tools/setup_team_workspace.py
 """
@@ -75,7 +75,7 @@ def select_profile():
 
 def main():
     print("=" * 65)
-    print("🥋 AUTO-CONFIGURACIÓN DE ESPACIO DE TRABAJO - STREET FIGHTER III")
+    print("🥋 AUTO-CONFIGURACIÓN DE ESPACIO DE TRABAJO - KINECT STRIKE 2D")
     print("=" * 65)
     check_git()
     check_unity_structure()

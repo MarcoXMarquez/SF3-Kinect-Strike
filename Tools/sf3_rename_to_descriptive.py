@@ -1,5 +1,5 @@
 """
-SF3: 3rd Strike - Expand Character Animation Folder Names to Fully Descriptive
+KINECT STRIKE 2D - Expand Character Animation Folder Names to Fully Descriptive
 ==============================================================================
 Expands abbreviations across all 20 characters into human-readable English names:
   - hk, mk, wk/lk, hp, mp, wp/lp -> heavy_kick, medium_kick, light_kick, etc.
@@ -359,7 +359,7 @@ def main():
         chars = [c for c in chars if target_char.lower() in c.lower()]
         
     print("=" * 70)
-    print("SF3: 3RD STRIKE - DESCRIPTIVE ANIMATION RENAMER")
+    print("KINECT STRIKE 2D - DESCRIPTIVE ANIMATION RENAMER")
     print(f"Target characters: {len(chars)}")
     if dry_run:
         print("MODE: DRY RUN")

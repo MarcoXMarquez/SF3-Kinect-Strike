@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Script de automatización para generar las 36 Issues de GitHub en bulk para Street Fighter III.
+Script de automatización para generar las 36 Issues de GitHub en bulk para KINECT STRIKE 2D.
 Cada desarrollador es dueño 100% de su personaje:
 - Marco: Ryu (02_Ryu) + Core / ML-Agents
 - Sebas: Ken (01_Ken) + Escenario Japón / VFX / Audio

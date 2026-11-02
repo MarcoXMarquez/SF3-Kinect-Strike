@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// Adaptador de entrada para Azure Kinect DK en Street Fighter III: 3rd Strike.
+/// Adaptador de entrada para Azure Kinect DK en KINECT STRIKE 2D.
 /// Procesa la cinemática de las 32 articulaciones (Joints) del Body Tracking SDK
 /// y las traduce a comandos de IFighterInput para el luchador.
 /// </summary>
@@ -280,7 +280,7 @@ public class AzureKinectInput : MonoBehaviour, IFighterInput
         if (!showOnScreenDebugHUD) return;
 
         GUILayout.BeginArea(new Rect(15, 15, 380, 200), GUI.skin.box);
-        GUILayout.Label("<b>🎮 SF3 - AZURE KINECT DIAGNOSTICS</b>");
+        GUILayout.Label("<b>🎮 KINECT STRIKE 2D - AZURE KINECT DIAGNOSTICS</b>");
 
         bool inRange = IsUserInOptimalRange(currentZ);
         string rangeStatus = inRange ? "<color=green>ÓPTIMA (OK)</color>" : "<color=red>FUERA DE RANGO</color>";

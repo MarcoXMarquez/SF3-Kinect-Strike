@@ -1,5 +1,5 @@
 # 📡 Estado Vivo y Changelog del Proyecto (Live Synchronization)
-## KINET STRIKE (Unity + Azure Kinect + IA Adaptativa)
+## KINECT STRIKE 2D (Unity + Azure Kinect + IA Adaptativa)
 
 Este documento es la **fuente única de verdad en tiempo real** del proyecto. Cada vez que un desarrollador (Marco, Sebas o Kevin) y su asistente de IA completen una tarea, creen un nuevo script, refactoricen o eliminen algo, **DEBEN actualizar este archivo**.
 
@@ -71,6 +71,13 @@ Al hacer `git pull origin main`, todos los asistentes de IA leerán este documen
 | `StoryMode_Scene.unity` | `Scenes/` | Marco / Kevin | Escena del Modo Historia con cinemáticas y diálogos estilo DBZ Budokai Tenkaichi 3. |
 | `SF3MainMenuBuilder.cs` | `Scripts/Editor/` | Kevin | Generador automatizado de la escena `MainMenu_Scene.unity` y sincronizador de `EditorBuildSettings`. |
 | `SF3SoundManager.cs` | `Scripts/Audio/` | Marco / Sebas | Singleton para reproducir BGM, SFX y voces de luchadores. |
+| `IStealthAlertListener.cs` | `Scripts/AI/` | Equipo | Contrato desacoplado para receptores de disturbios y alertas acústicas de sigilo. |
+| `IStealthAlertSystem.cs` | `Scripts/AI/` | Equipo | Contrato para emisión y registro de perturbaciones sonoras. |
+| `StealthAlertManager.cs` | `Scripts/AI/` | Equipo | Coordinador reactivo de perturbaciones acústicas en el nivel. |
+| `IVisionCone.cs` | `Scripts/AI/` | Equipo | Contrato desacoplado para conos de visión procedurales 2D con oclusión por Raycast. |
+| `DynamicVisionCone2D.cs` | `Scripts/AI/` | Equipo | Cono de visión dinámico 2D en abanico procedural (FOV 72°, 36 rayos, oclusión por muros y colores de alerta). |
+| `IHunterTarget.cs` | `Scripts/AI/` | Equipo | Contrato para objetivos eliminables, derribos sigilosos y daño en combate. |
+| `HunterGuardNPC.cs` | `Scripts/AI/` | Equipo | Guardia táctico con linterna ToF/Raycast, FSM (patrulla, barrido angular, sospecha, disparo y muerte) e indicadores de alerta. |
 | `StealthCollectible.cs` | `Scripts/AI/` | Equipo | Orbes coleccionables con efectos luminosos para el minijuego de waypoints. |
 | `StealthGoal.cs` | `Scripts/AI/` | Equipo | Portal Rinnegan dimensional de extracción con shader custom y detección de victoria. |
 | `StealthMinigameManager.cs` | `Scripts/AI/` | Equipo | Gestor del minijuego de sigilo por waypoints, contador de orbes y HUD retro. |
@@ -86,8 +93,31 @@ Al hacer `git pull origin main`, todos los asistentes de IA leerán este documen
 | `SF3StoryModeBuilder.cs` | `Scripts/Editor/` | Marco / Kevin | Constructor automatizado de la escena StoryMode_Scene con estética CPS-3 y Canvas UI. |
 | `NeonSiegeGame.cs` | `Minigames/NeonSiege/` | Equipo | Controlador principal del minijuego de campaña balística de proyectiles con Ryu contra Urien. |
 | `NeonSiege.unity` | `Minigames/NeonSiege/` | Equipo | Escena jugable de Neon Siege en azoteas de Hong Kong. |
-| `KinectUDPReceiver.cs` | `Scripts/Input/` | Kevin | Receptor UDP no bloqueante y thread-safe (puerto 5005) para telemetría somatosensorial en tiempo real. |
+| `KinectUDPReceiver.cs` | `Scripts/Input/` | Kevin | Receptor UDP no bloqueante y thread-safe (puerto 5005) para telemetría somatosensorial en tiempo real con guardia de secuencia (`seq`) y metadatos de GPU/IR. |
 | `KinectFighterInput.cs` | `Scripts/Input/` | Kevin | Adaptador somatosensorial de IFighterInput con Auto-Spacing asistido, mapeo de gestos ML y teclado fallback en paralelo. |
+| `IKinectJointFilter.cs` | `Scripts/Input/KinectFilters/` | Kevin | Contrato desacoplado Zero-GC para cadenas de filtrado espacial-temporal de articulaciones 3D en C#. |
+| `KinectJointFilterChain.cs` | `Scripts/Input/KinectFilters/` | Kevin | Cadena de filtrado 3D para 32 joints (Mediana Temporal Condicional $w=5$ + Filtro $1€$ / Holt Doble Exponencial) sin allocations por frame. |
+| `gpu_power_guard.py` | `Tools/kinect_stabilizer/` | Kevin | Forzado automático de dGPU NVIDIA RTX 3050 (`GpuPreference=2;` en HKCU + `SHIM_MCCOMPAT` + enumeración DXGI `0x10DE`) incluso en ahorro de batería. |
+| `tracker_configurator.py` | `Tools/kinect_stabilizer/` | Kevin | Inicializador seguro de `k4abt_tracker_configuration_t` (TensorRT/CUDA/DirectML, `temporal_smoothing=0.0`, modelo Lite y sync Master/Subordinate 3.5 mm). |
+| `joint_filters.py` | `Tools/kinect_stabilizer/` | Kevin | Filtros matemáticos vectorizados: `ConfidenceGate3D`, `ConditionalTemporalMedian3D`, `StatefulOneEuroFilter3D` (paridad con entrenamiento ML) y `HoltDoubleExponentialFilter3D`. |
+| `floor_estimator.py` | `Tools/kinect_stabilizer/` | Kevin | Estimador de plano de suelo mediante extrínsecos IMU->Depth (inclinación 6° NFOV) + RANSAC guiado por gravedad y clamp plantar de tobillos. |
+| `environment_ir_check.py` | `Tools/kinect_stabilizer/` | Kevin | Auditor en tiempo real de saturación IR solar/especular (`>=60000 ADU`), huecos ToF y rango operativo `0.5 - 3.5 m`. |
+| `body_selector.py` | `Tools/kinect_stabilizer/` | Kevin | Selector persistente de `body_id` con histéresis en `[0.5, 3.5] m` y extracción completa de posición, orientación y `confidence_level`. |
+| `async_pipeline.py` | `Tools/kinect_stabilizer/` | Kevin | Productor asíncrono no bloqueante (`latest-wins`) que desacopla captura/inferencia Kinect del renderizado y red UDP. |
+| `check_maintenance.py` | `Tools/kinect_stabilizer/` | Kevin | Verificador automatizado de versiones SDK (`k4a.dll`, `k4abt.dll`, `directml.dll`, CUDA/cuDNN, modelos ONNX) y estado de la RTX 3050. |
+| `test_joint_filters.py` | `Tools/tests/` | Kevin | Suite de pruebas unitarias de paridad 1€ con entrenamiento, rechazo de picos ToF sin lag en golpes rápidos, selector de cuerpo y clamp de suelo. |
+| `16_OPTIMIZACION_PIPELINE_AZURE_KINECT_TOF_GPU_FILTROS.md` | `Docs/Manuales_Junior_Devs/` | Kevin | Guía técnica integral del pipeline Azure Kinect: protocolo ToF/IR, configuración C++/Python/C#, forzado de dGPU, sync Jack 3.5 mm y matemática de filtros. |
+| `generate_presentation_pptx.py` | `Tools/` | Equipo | Generador automatizado de la presentación institucional PowerPoint (`.pptx`) de 9 diapositivas (Carátula UNSA, Índice, 1.ª Entrega, Waypoints FSM, Física Predictiva Euler/Box2D, Azure Kinect + 7 Poses ML, Trabajo por Terminar y Cierre). |
+| `Presentacion_Avance_KINECT_STRIKE_2D.pptx` | `Docs/` | Equipo | Presentación oficial editable en PowerPoint sincronizada con la copia del Escritorio. |
+| `PROYECTO_Y_PLANEACION_KINECT_STRIKE_2D.md` | `Docs/` | Equipo | Documento consolidado con ficha institucional, arquitectura técnica, avances por entrega y planeación maestra de los 6 Sprints (36 tareas). |
+| `ITacticalPathfinder.cs` | `Minigames/HunterAssassin/Scripts/` | Equipo | Contrato desacoplado para cálculo de rutas de waypoints A* en 2D. |
+| `CharacterColliderRegistry.cs` | `Minigames/HunterAssassin/Scripts/` | Equipo | Registro O(1) Zero-GC de colisionadores de personajes para excluirlos en Raycasts de linternas y A*. |
+| `TacticalPathfinder2D.cs` | `Minigames/HunterAssassin/Scripts/` | Equipo | Motor A* de 8 direcciones libre de GC con String-Pulling y redondeo Chaikin para rutas curvas naranjas. |
+| `HunterVFXManager.cs` | `Minigames/HunterAssassin/Scripts/` | Equipo | Gestor de efectos viscerales Hunter Assassin (sangre en suelo, anillos de corte, gemas magnéticas y chispas). |
+| `HunterBullet2D.cs` | `Minigames/HunterAssassin/Scripts/` | Equipo | Proyectil trazador balístico de guardias bloqueable físicamente por pilares, cajas y muros. |
+| `HunterPlayerController.cs` | `Minigames/HunterAssassin/Scripts/` | Equipo | Controlador cenital de Ryu con ruta A* curva + flecha naranja, fijación de guardia por clic, WASD, teclas de ataque y barra flotante de 1000 HP. |
+| `HunterAssassinManager.cs` | `Minigames/HunterAssassin/Scripts/` | Equipo | Orquestador de nivel único autocontenido (0/10 objetivos, gemas recolectadas, cronómetro y cartel de resultado). |
+| `HunterAssassinBuilder.cs` | `Minigames/HunterAssassin/Editor/` | Equipo | Constructor del laberinto modular 2.5D de 28x22 m a 128 PPU exactos con sombras proyectadas, salas de madera y 10 guardias. |
 
 ---
 
@@ -100,6 +130,50 @@ Al hacer `git pull origin main`, todos los asistentes de IA leerán este documen
 ---
 
 ### 🔄 Historial de Cambios Recientes (Changelog)
+
+* **2026-11-02 (Reconstrucción Fiel al Video de Referencia de 'Hunter Assassin' — Navegación A* por Waypoints, Laberinto Modular 28x22 y Efectos Viscerales):**
+  - **Navegación Táctica A* con Ruta Curva Naranja y Fijación de Objetivos (`TacticalPathfinder2D.cs`, `HunterPlayerController.cs`):** Al hacer clic en cualquier punto del suelo, Ryu traza una ruta curva naranja con punta de flecha triangular que rodea automáticamente muros, cajas y pilares sin atascarse; al hacer clic directamente sobre un guardia, aparece un anillo táctico pulsante bajo él y Ryu actualiza su ruta A* dinámicamente hasta emboscarlo. Conserva controles híbridos `WASD` y teclas de ataque manual (`[Espacio]`, `[E]`, `[J]`, `[Clic Der]`) más corte automático a quemarropa y barra flotante horizontal de `1000 HP`.
+  - **Laberinto Modular 2.5D de 28x22 m sin Superposiciones (`HunterAssassinBuilder.cs`, `generate_hunter_assassin_sprites.py`):** Todos los bloques (`wall_concrete_topdown`, `crate_wood`, `crate_metal_green`, `pillar_cover`) importados a `128 PPU` (`1.0m x 1.0m` exacto sin escalado deformado), con sombras ambientales proyectadas (`shadow_drop.png`), losas de concreto industrial y 3 salas interiores con tablones de madera (`floor_wood.png`).
+  - **IA de 10 Guardias con Linternas de 72 Rayos y Balas Trazadoras Reales (`HunterGuardNPC.cs`, `DynamicVisionCone2D.cs`, `HunterBullet2D.cs`):** 10 guardias distribuidos en circuitos despejados; conos de luz que proyectan sombras nítidas tras pilares/cajas, ráfagas de balas físicas bloqueables por cobertura y persecución/retorno al circuito mediante A* cuando Ryu se esconde o genera ruido.
+  - **Juice Visual Hunter Assassin y Nivel Único Autocontenido (`HunterVFXManager.cs`, `HunterAssassinManager.cs`):** Manchas de sangre persistentes, ondas expansivas naranjas de corte, explosión radial de 12 gemas celestes con atracción magnética hacia Ryu (`+12`), contador de gemas y cartel de victoria inmediata al eliminar `10/10` guardias.
+
+* **2026-11-02 (Perspectiva Cenital Pura 2D Top-Down Idéntica a Hunter Assassin):**
+  - **Transformación Visual a Vista Superior Completa (Top-Down):** Generado catálogo completo de sprites cenitales con Pillow ([`generate_hunter_assassin_sprites.py`](file:///C:/Users/USUARIO/Desktop/ProyectDSJ\SF3-Kinect-Strike/Tools/generate_hunter_assassin_sprites.py)) en `Assets/.../HunterAssassin/Sprites/`:
+    - **Ryu Cazador Top-Down:** Vista superior de hombros, torso de Gi blanco, cinturón, puños de combate y cinta roja con nudo ondeando hacia atrás. Rotación suave de 360° orientada a la dirección de movimiento.
+    - **Guardias Soldados Top-Down:** Uniforme azul táctico, hombreras, boina roja inclinada y fusil táctico extendido hacia adelante con linterna frontal acoplada a la boca del cañón.
+    - **Cajas de Madera con Aspa 'X':** Textura exacta a la captura de Hunter Assassin (madera ámbar, marco exterior oscuro y tablones cruzados en X con remaches).
+    - **Contenedores de Camuflaje Verde y Muros de Hormigón Biselados:** Bloques en 'L' y muros divisores con bisel oscuro y superficie de hormigón.
+    - **Mosaico de Pavimento de Almacén:** Suelo embaldosado de hormigón con juntas de dilatación.
+  - **Línea de Trayectoria Táctica Naranja (Touch Path):** Indicador de ruta con `LineRenderer` de gradiente naranja-amarillo al hacer clic o tap en el suelo para rodear esquinas, idéntico a la flecha curva de Hunter Assassin.
+  - **HUD de Blancos Superior Izquierdo:** Icono de punto de mira verde táctico 🎯 (`ui_crosshair.png`) con contador bold `X / 4` (como el `2/10` de la foto de referencia).
+  - **Rotación 360° y Disparo en Boca de Cañón ([`HunterGuardNPC.cs`](file:///C:/Users/USUARIO/Desktop/ProyectDSJ/SF3-Kinect-Strike/Assets/StreetFighter3_ThirdStrike/Scripts/AI/HunterGuardNPC.cs)):** Todos los guardias rotan en 360° hacia sus waypoints, ejecutan barridos angulares suaves de linterna y proyectan el cono de luz directamente desde la boca del fusil.
+  - **Ensamblado Cenital en Vivo:** Escena regenerada automáticamente en el Editor de Unity mediante flag `Temp/rebuild_waypoints.flag` con 4 guardias, muros en 'L', cajas de cobertura y portal de extracción Rinnegan.
+
+* **2026-11-02 (Rediseño Táctico del Minijuego de Waypoints a Experiencia 'Hunter Assassin'):**
+  - **Cono de Visión Dinámico 2D ([`DynamicVisionCone2D.cs`](file:///C:/Users/USUARIO/Desktop/ProyectDSJ/SF3-Kinect-Strike/Assets/StreetFighter3_ThirdStrike/Scripts/AI/DynamicVisionCone2D.cs)):** Generador procedural de malla en abanico (72° de apertura, 36 rayos, radio de 4.8 m) con oclusión real por `Physics2D.Raycast` contra muros/obstáculos. Soporta transiciones de color y estado de alerta: 🟡 Patrulla (amarillo linterna), 🟠 Sospecha (naranja) y 🔴 Alerta/Combate (rojo intenso).
+  - **Guardias FSM con Waypoints e Inteligencia Sónica ([`HunterGuardNPC.cs`](file:///C:/Users/USUARIO/Desktop/ProyectDSJ/SF3-Kinect-Strike/Assets/StreetFighter3_ThirdStrike/Scripts/AI/HunterGuardNPC.cs)):** Máquina de estados con patrullaje por waypoints, barrido angular suave de linterna en esquinas ($\pm 35^\circ$), respuesta a disturbios sónicos ([`StealthAlertManager.cs`](file:///C:/Users/USUARIO/Desktop/ProyectDSJ/SF3-Kinect-Strike/Assets/StreetFighter3_ThirdStrike/Scripts/AI/StealthAlertManager.cs)), persecución armada/disparos al detectar a Ryu y desvanecimiento al ser asesinados. Incluye badges visuales de alerta (`!` y `?`).
+  - **Cazador Ryu con Sigilo y Derribos Furtivos ([`StealthPlayerController.cs`](file:///C:/Users/USUARIO/Desktop/ProyectDSJ/SF3-Kinect-Strike/Assets/StreetFighter3_ThirdStrike/Scripts/AI/StealthPlayerController.cs)):** Controles duales (Clic/Touch estilo Hunter Assassin + Teclado WASD), sistema de 100 HP, ejecución automática de takedowns instantáneos con sprites de golpe fuerte (`heavy_punch_close`) al aproximarse fuera del cono de visión, y retroalimentación de daño con parpadeo rojo.
+  - **Distribución de Escenario Complejo Táctico ([`WaypointMinigameBuilder.cs`](file:///C:/Users/USUARIO/Desktop/ProyectDSJ/SF3-Kinect-Strike/Assets/StreetFighter3_ThirdStrike/Scripts/Editor/WaypointMinigameBuilder.cs)):** Ensamblado automatizado con 3 circuitos de waypoints para 3 objetivos (Ken en pasillo Norte, Sean en cruce central y Dudley en bóveda Este), paredes divisorias estratégicas, pilares de cobertura, portal Rinnegan bloqueado hasta eliminar a los 3 guardias y HUD Arcade con conteo de objetivos, vida y temporizador.
+
+* **2026-10-27 (Presentación PowerPoint Institucional `.pptx` de Avance de Proyecto):**
+  - Creado el generador `Tools/generate_presentation_pptx.py` y exportada la presentación editable `Presentacion_Avance_KINECT_STRIKE_2D.pptx` directamente en el Escritorio del usuario (con copia sincronizada en `Docs/Presentacion_Avance_KINECT_STRIKE_2D.pptx`), diseñada en paleta limpia institucional UNSA (blanco editorial `#FFFFFF`, azul marino `#0F2942` y granate `#991B1B`) con las 7 diapositivas requeridas y los sprites pixel-perfect de las 7 poses activas.
+
+* **2026-10-27 (Presentación Web Interactiva de Avance en HTML5):**
+  - Creada la presentación tipo aplicación web en `Docs/Presentacion_Avance/index.html` junto con sus capturas y sprites en `Docs/Presentacion_Avance/img/`, estructurada en 7 diapositivas (Carátula con integrantes UNSA, Índice interactivo, Resumen de la 1.ª Entrega, Waypoints + Simulador FSM en vivo, Física Predictiva + Laboratorio Euler vs. Continuo, Pipeline Azure Kinect GPU RTX 3050 y Clasificador ML de las 7 Poses Definidas).
+
+* **2026-10-27 (Unificación de Identidad Visual a `KINECT STRIKE 2D`):**
+  - Reemplazadas todas las ocurrencias visibles en escenas Unity (`StoryMode_Scene.unity`, `MainMenu_Scene.unity`), `ProjectSettings.asset` (`productName: KINECT STRIKE 2D`), constructores de escenas (`SF3MainMenuBuilder.cs`, `SF3StoryModeBuilder.cs`), HUDs y diálogos (`SiegeArcadeHUD.cs`, `TenkaichiDialogueManager.cs`, `KinectFighterInput.cs`, `AzureKinectInput.cs`, `KinectPoseMatcher.cs`), herramientas Python (`test_live_kinect_classifier.py`, visualizadores y scripts) y documentación del proyecto de `"Street Fighter III"` / `"STREET FIGHTER III: 3rd STRIKE"` a **`"KINECT STRIKE 2D"`**, preservando intactas las rutas `Assets/StreetFighter3_ThirdStrike/...` y los namespaces C# `StreetFighter3.*`.
+
+* **2026-10-27 (Disparo Único en las 7 Poses Definidas — Eliminación de Bucle Continuo):**
+  - **Clasificador en Vivo (`Tools/test_live_kinect_classifier.py`) y Receptor UDP (`KinectUDPReceiver.cs`):** Eliminado el cronómetro de retención continua de `0.5 s` y la repetición en bucle; ahora confirma las **7 poses definidas** (`idle`, `punch_left`, `punch_right`, `kick_left`, `kick_right`, `crouch`, `block`) en ~2 ticks (`~100 ms`) e incrementa un `trigger_id` de disparo único por cada ataque.
+  - **Adaptadores de Luchador en Unity (`KinectFighterInput.cs` & `FighterAnimationTester.cs`):** Cada pose de ataque (`punch_left`, `punch_right`, `kick_left`, `kick_right`) reproduce su animación **exactamente 1 vez** (`ConsumeSingleAttackIfMatching` / `TryConsumeKinectAttack`) sin repetir mientras mantengas el brazo o pierna extendidos; para lanzar otro golpe basta con volver a `idle` o cambiar de pose. Conectado tanto en `DuelFighter.cs` (`Sandbox_Sebas`) como en `FighterAnimationTester.cs` (`Sandbox_China`).
+
+* **2026-10-27 (Optimización Integral del Pipeline Azure Kinect + Forzado Automático de RTX 3050 + Filtrado Matemático 3D):**
+  - **Forzado Automático de dGPU en Ahorro de Batería (`gpu_power_guard.py` & `AzureKinectBodyTracker.cs`):** Registro automático en `HKCU\Software\Microsoft\DirectX\UserGpuPreferences` (`GpuPreference=2;` sin permisos de administrador) para `python.exe` y el ejecutable/Editor de Unity, activación de `SHIM_MCCOMPAT=0x800000001`, enumeración nativa `IDXGIFactory1::EnumAdapters1` priorizando `VendorId == 0x10DE` (NVIDIA GeForce RTX 3050 Laptop 4 GB) y alerta de modo Eco de hardware.
+  - **Configuración Óptima del SDK y Sincronización (`tracker_configurator.py`):** Precarga explícita de DLLs (`directml.dll`, `onnxruntime.dll`, `k4abt.dll`), cascada automática de backends GPU (`TensorRT -> CUDA -> DirectML -> CPU`) sobre el índice DXGI de la RTX 3050, desactivación del suavizado interno del SDK (`temporal_smoothing = 0.0`), soporte de `dnn_model_2_0_lite_op11.onnx` y configuración Master/Subordinate por Jack 3.5 mm (`>= 160 µs` de desfase óptico ToF).
+  - **Filtrado Matemático Sin Doble Suavizado (`joint_filters.py` & `KinectJointFilterChain.cs`):** Implementados `ConfidenceGate3D`, `ConditionalTemporalMedian3D` ($w=5$ condicionada por umbral Hampel/MAD para 0 ms de retardo en puñetazos/patadas reales), `StatefulOneEuroFilter3D` (`min_cutoff=1.0, beta=0.007, d_cutoff=1.0`, paridad exacta con `gesture_feature_extractor.py`) y `HoltDoubleExponentialFilter3D`. En `test_live_kinect_classifier.py`, el extractor recibe `apply_filter=False` cuando la cadena en vivo está activa.
+  - **Estabilización de Suelo y Auditoría ToF/IR (`floor_estimator.py`, `environment_ir_check.py`, `body_selector.py`, `async_pipeline.py`):** Detección del plano de suelo transformando el acelerómetro IMU al marco Depth (`6°` de inclinación NFOV) + RANSAC y clamp plantar de tobillos/pies; bloqueo persistente de `body_id` en `[0.5, 3.5] m`; hilo productor asíncrono `latest-wins` y telemetría extendida en `KinectUDPReceiver.cs` (`seq`, `tracker_ms`, `backend`, `ir_status`).
+  - **Verificación y Documentación (`check_maintenance.py`, `test_joint_filters.py`, Manual `16_*.md`):** Auditor de dependencias SDK/GPU, 6 pruebas unitarias automatizadas aprobadas y guía técnica modular en `Docs/Manuales_Junior_Devs/`.
 
 * **2026-10-20 (Conexión Somatosensorial Kinect + ML al Modo Historia Ryu vs Ken):**
   - **Transmisor UDP en Python (`Tools/test_live_kinect_classifier.py`):** Integrado canal de transmisión de datagramas UDP JSON de baja latencia (<3ms) a 30 FPS hacia Unity (`127.0.0.1:5005`), compatible con sensor físico Azure Kinect DK y simulador `--mock`.

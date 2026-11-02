@@ -1,5 +1,5 @@
 """
-Street Fighter III: 3rd Strike - Kinect Dataset Kinematic Outlier Cleaner
+KINECT STRIKE 2D - Kinect Dataset Kinematic Outlier Cleaner
 Detecta y limpia anomalías, discontinuidades de tracking y glitches de profundidad ToF,
 preservando la dinámica de combate y estabilizando zonas constantes (reposo/guardia).
 """

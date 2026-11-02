@@ -1,5 +1,5 @@
 """
-Street Fighter III: 3rd Strike - Kinect ML Gesture Studio & Dataset Recorder
+KINECT STRIKE 2D - Kinect ML Gesture Studio & Dataset Recorder
 Estudio de captura para las 8 acciones de combate:
 0: idle, 1: punch_right, 2: punch_left, 3: kick_right, 4: kick_left, 5: crouch, 6: jump, 7: block
 
@@ -1120,7 +1120,7 @@ def main():
 
     studio = GestureStudio(is_mock=use_mock, initial_subject=args.subject)
 
-    WINDOW_NAME = "KINET STRIKE - ML Gesture Studio (8 Clases + Mini-Video Replay)"
+    WINDOW_NAME = "KINECT STRIKE 2D - ML Gesture Studio (8 Clases + Mini-Video Replay)"
     cv2.namedWindow(WINDOW_NAME)
     cv2.setMouseCallback(WINDOW_NAME, studio.on_mouse_click)
 

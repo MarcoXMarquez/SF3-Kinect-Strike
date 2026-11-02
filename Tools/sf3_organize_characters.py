@@ -1,5 +1,5 @@
 """
-SF3: 3rd Strike - Character Animation Organizer & Hierarchy Restructurer
+KINECT STRIKE 2D - Character Animation Organizer & Hierarchy Restructurer
 ========================================================================
 Organizes all character animations into 7 standard fighting game tiers:
   01_Movement
@@ -226,7 +226,7 @@ def main():
         chars = [c for c in chars if target_char.lower() in c.lower()]
         
     print("=" * 70)
-    print("SF3: 3RD STRIKE - CHARACTER ANIMATION REORGANIZER")
+    print("KINECT STRIKE 2D - CHARACTER ANIMATION REORGANIZER")
     print(f"Target characters: {len(chars)}")
     if dry_run:
         print("MODE: DRY RUN (No files will be modified)")

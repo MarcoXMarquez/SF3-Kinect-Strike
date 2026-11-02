@@ -1,5 +1,5 @@
 """
-SF3: 3rd Strike - Script de Corrección y Verificación de Paletas Oficiales CPS-3
+KINECT STRIKE 2D - Script de Corrección y Verificación de Paletas Oficiales CPS-3
 ================================================================================
 Este script implementa:
 1. Descarga y extracción de las paletas oficiales de Capcom de PLBINPALS.zip.
@@ -183,7 +183,7 @@ def inspect_dominant_colors(character_folder):
 def run_palette_correction_and_verification():
     """Flujo principal de ejecución."""
     print("=" * 80)
-    print("STREET FIGHTER III: 3RD STRIKE - CORRECCIÓN Y VERIFICACIÓN GENERAL DE PALETAS")
+    print("KINECT STRIKE 2D - CORRECCIÓN Y VERIFICACIÓN GENERAL DE PALETAS")
     print("=" * 80)
 
     ensure_palettes_downloaded()
