@@ -11,7 +11,7 @@ Un Prefab en Unity es una "plantilla" o molde guardado en tu proyecto. En lugar 
 ---
 
 ### 📍 Paso 1: Crear el Prefab del Destello de Parry (Iconic Blue Flash)
-El destello azul de Parry (`05_Parry_Blue_Flash_Iconic`) es el efecto más legendario de Street Fighter III.
+El destello azul de Parry (`05_Parry_Blue_Flash_Iconic`) es el efecto más legendario de KINECT STRIKE 2D.
 
 1. En la ventana **Hierarchy**, haz clic derecho ➔ **Create Empty**.
 2. Nómbralo: **`FX_Parry_BlueFlash`**.

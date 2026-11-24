@@ -1,5 +1,5 @@
 # 🏆 Milestones, Tareas Atómicas y Calendario de Laboratorios Martes (Kinect)
-## Proyecto: Street Fighter III: 3rd Strike (Unity + Azure Kinect + IA Adaptativa)
+## Proyecto: KINECT STRIKE 2D (Unity + Azure Kinect + IA Adaptativa)
 
 ### 🥋 Principio de Oro de Responsabilidad por Personaje:
 * **👑 MARCO:** Se encarga al 100% de **Ryu** (`02_Ryu` - Sprites, Animaciones, Hitboxes, Hurtboxes, Specials) + Arquitectura Core y Entrenamiento IA (ML-Agents en RTX 4060).

@@ -1,5 +1,5 @@
 # Guía Definitiva de Montaje y Preparación en Unity
-## Street Fighter III: 3rd Strike - De Cero a Jugable
+## KINECT STRIKE 2D - De Cero a Jugable
 
 Esta guía explica paso a paso cómo dejar el proyecto **100% configurado, animado y organizado en Unity** usando las herramientas automáticas que hemos incluido en el paquete, para que **no tengas que hacer trabajo repetitivo manual** y te dediques **exclusivamente a programar la lógica de juego**.
 
@@ -145,7 +145,7 @@ Hemos incluido **`Scripts/Environment/ParallaxBackground.cs`**:
    * **Capa 2 (Fondo lejano):** `Parallax Factor X = 0.4`.
    * **Capa 3 (Templo / Plano medio):** `Parallax Factor X = 0.7`.
    * **Capa 4 (Suelo):** `Parallax Factor X = 1.0` (se mueve a la par de la cámara).
-4. Al mover la cámara con los luchadores, el escenario mostrará la profundidad 2.5D idéntica a Street Fighter III.
+4. Al mover la cámara con los luchadores, el escenario mostrará la profundidad 2.5D idéntica a KINECT STRIKE 2D.
 
 ---
 

@@ -1,5 +1,5 @@
 # 🥋 Guía Maestra de Git y Flujo de Trabajo para Desarrolladores
-## Street Fighter III: 3rd Strike (Unity + Azure Kinect + IA Adaptativa)
+## KINECT STRIKE 2D (Unity + Azure Kinect + IA Adaptativa)
 
 ¡Bienvenidos al equipo! Esta carpeta `Devs/` contiene las carpetas personales para **Marco, Sebas y Kevin** con las guías de cada tarea de Sprint.
 

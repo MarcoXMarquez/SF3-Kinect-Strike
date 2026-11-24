@@ -1,6 +1,6 @@
 """
 Generador de Capturas Técnicas Reales e Informe de Entrega en Formato Word (.docx)
-Proyecto: Street Fighter III: 3rd Strike - Kinet Strike
+Proyecto: KINECT STRIKE 2D
 Resalta:
 1. Sistema de Navegación por Waypoints y Sigilo (Minigame.Waypoints)
 2. Física Predictiva y Balística Parabólica (SF3.NeonSiege)
@@ -673,7 +673,7 @@ def build_word_report(fig1: str, fig2: str, fig3: str, fig4: str) -> str:
     info_headers = ["Campo", "Detalle del Proyecto Entregable"]
     info_rows = [
         ["Asignatura", "Laboratorio de Desarrollo de Software para Juegos"],
-        ["Proyecto", "Street Fighter III: 3rd Strike — KINECT STRIKE (Unity 6 + Azure Kinect DK + Machine Learning)"],
+        ["Proyecto", "KINECT STRIKE 2D (Unity 6 + Azure Kinect DK + Machine Learning)"],
         ["Rama Principal Integrada", "main (Fusión completa de origin/minijuego-waypoint y origin/minijuego/lanzamiento-de-proyectil)"],
         ["Integrantes del Equipo", "• Callo Quispe, Kevin (kcalloc@unsa.edu.pe)\n• Marquez Herrera, Marco (mmarquezhe@unsa.edu.pe)\n• Puma Apaza, Sebastian (spumaap@unsa.edu.pe)"],
         ["Docentes", "Dr. José Sulla Torres  |  Mg. Roxana Limache"],
@@ -689,7 +689,7 @@ def build_word_report(fig1: str, fig2: str, fig3: str, fig4: str) -> str:
 
     doc.add_paragraph(
         "El presente informe documenta la arquitectura técnica, formulación matemática e integración en la rama principal (main) "
-        "de los tres pilares interactivos desarrollados para el proyecto Street Fighter III: 3rd Strike — Kinect Strike:"
+        "de los tres pilares interactivos desarrollados para el proyecto KINECT STRIKE 2D:"
     )
     bullets_sec1 = [
         "1. Sistema de Navegación Autónoma por Waypoints y Evasión en Sigilo (Minigame.Waypoints): Implementación de grafos de patrullaje cíclico (Loop) y bidireccional (PingPong), máquinas de estados finitas (FSM) con transición dinámica a persecución activa (Seeking) y shaders procedimentales 2D (RockStone2D y RinneganPortal2D).",

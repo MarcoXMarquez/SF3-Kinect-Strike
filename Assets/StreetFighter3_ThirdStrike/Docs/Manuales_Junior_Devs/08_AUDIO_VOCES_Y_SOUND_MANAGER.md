@@ -38,7 +38,7 @@ Para no tener componentes de audio desordenados por todos lados, usamos el patr�
 Gracias al script `SF3SoundManager.cs`, cualquier programador puede hacer sonar un efecto con una sola línea limpia:
 
 ```csharp
-// 1. Reproducir el icónico Parry de Street Fighter III:
+// 1. Reproducir el icónico Parry de KINECT STRIKE 2D:
 SF3SoundManager.Instance.PlayParry();
 
 // 2. Reproducir sonido de super art:

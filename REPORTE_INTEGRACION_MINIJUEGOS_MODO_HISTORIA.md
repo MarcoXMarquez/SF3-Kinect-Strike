@@ -1,5 +1,5 @@
 # 🥋 Reporte Técnico de Integración: Minijuegos Arcade, Menú Principal y Modo Historia (Ryu vs Ken)
-**Proyecto:** *Street Fighter III: 3rd Strike — Kinet Strike (Unity + Azure Kinect + IA Adaptativa)*  
+**Proyecto:** *KINECT STRIKE 2D (Unity + Azure Kinect + IA Adaptativa)*  
 **Fecha:** 20 de Octubre de 2026  
 **Rama de Destino:** `main`  
 **Ramas Fusionadas:** `origin/minijuego-waypoint`, `origin/minijuego/lanzamiento-de-proyectil`  
@@ -87,7 +87,7 @@ flowchart TD
 El usuario solicitó explícitamente:
 > *"añade un modo historia al juego principal, que es la pelea entre Ryu y Ken, que sea una explicación al inicio, una pantalla negra con letras dándole una historia a la razón de por qué Ryu y Ken se pelean."*
 
-La narrativa incorporada en `StoryPrologueController.cs` se estructura en 5 actos canónicos dentro de la mitología de *Street Fighter III: 3rd Strike*:
+La narrativa incorporada en `StoryPrologueController.cs` se estructura en 5 actos canónicos dentro de la mitología de *KINECT STRIKE 2D*:
 
 1. **Acto I (El Origen Fraterno):**
    *AÑO 1999. Tras años de riguroso adiestramiento en las solitarias montañas de Japón bajo la tutela del venerable maestro Gouken, Ryu y Ken forjaron un lazo más fuerte que la sangre a través del arte sagrado del Ansatsuken.*

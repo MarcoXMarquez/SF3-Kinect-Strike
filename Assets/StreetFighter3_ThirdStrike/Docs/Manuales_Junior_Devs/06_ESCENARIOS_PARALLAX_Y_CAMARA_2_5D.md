@@ -1,7 +1,7 @@
 # 🏯 Guía 06: Escenarios Parallax y Cámara 2.5D
 ## Montaje de Fondos con Profundidad Arcade en Unity
 
-En Street Fighter III, los escenarios no son una imagen plana: tienen un efecto de profundidad llamado **Parallax Scrolling**, donde las nubes lejanas se mueven muy despacio, los edificios se mueven a velocidad media, y el suelo se mueve a la misma velocidad de los luchadores.
+En KINECT STRIKE 2D, los escenarios no son una imagen plana: tienen un efecto de profundidad llamado **Parallax Scrolling**, donde las nubes lejanas se mueven muy despacio, los edificios se mueven a velocidad media, y el suelo se mueve a la misma velocidad de los luchadores.
 
 En esta guía aprenderás cómo organizar las capas en **Sorting Layers**, cómo configurar la cámara ortográfica y cómo usar el script `ParallaxBackground.cs` incluido en el proyecto.
 

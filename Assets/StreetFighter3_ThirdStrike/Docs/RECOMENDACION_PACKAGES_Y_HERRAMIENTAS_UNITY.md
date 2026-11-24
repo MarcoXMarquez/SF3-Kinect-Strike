@@ -1,7 +1,7 @@
 # 🛠️ Guía de Recomendación de Paquetes y Herramientas para Unity
-## Desarrollo de Street Fighter III: 3rd Strike en Unity 6 / URP 2D
+## Desarrollo de KINECT STRIKE 2D en Unity 6 / URP 2D
 
-Esta guía recopila las **herramientas, paquetes oficiales, extensiones de la comunidad y patrones arquitectónicos más recomendados** para llevar el desarrollo de *Street Fighter III: 3rd Strike* en Unity al máximo nivel de fluidez, fidelidad arcade y comodidad técnica.
+Esta guía recopila las **herramientas, paquetes oficiales, extensiones de la comunidad y patrones arquitectónicos más recomendados** para llevar el desarrollo de *KINECT STRIKE 2D* en Unity al máximo nivel de fluidez, fidelidad arcade y comodidad técnica.
 
 ---
 
@@ -73,7 +73,7 @@ Aprovecha que URP 2D incluye iluminación en tiempo real sobre sprites:
 ## 3. Manejo de Animaciones: ¿Animator o Animancer?
 
 ### El Dilema del Animator en Fighting Games:
-El `Animator Controller` tradicional de Unity con nodos y flechas funciona bien para 5 o 10 animaciones. Sin embargo, cada luchador de *Street Fighter III* tiene **más de 65 acciones distintas** (golpes de pie, agachados, saltando, 3 tipos de parry, especiales débiles/medios/fuertes, caídas, etc.). Conectar flechas entre 65 estados genera una "telaraña de espagueti" propensa a errores y transiciones fantasma.
+El `Animator Controller` tradicional de Unity con nodos y flechas funciona bien para 5 o 10 animaciones. Sin embargo, cada luchador de *KINECT STRIKE 2D* tiene **más de 65 acciones distintas** (golpes de pie, agachados, saltando, 3 tipos de parry, especiales débiles/medios/fuertes, caídas, etc.). Conectar flechas entre 65 estados genera una "telaraña de espagueti" propensa a errores y transiciones fantasma.
 
 ### 🚀 Solución A: Animancer (Asset Store - Recomendado para juegos de lucha)
 * **Qué es:** Una librería que te permite reproducir cualquier `AnimationClip` directamente desde C#:

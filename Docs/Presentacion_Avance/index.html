@@ -1,0 +1,1854 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KINECT STRIKE 2D — Presentación de Avance (Vista PDF)</title>
+  <style>
+    :root {
+      /* Paleta Editorial & Académica Institucional (Inspirada en UNSA: Azul Marino + Granate + Blanco Limpio) */
+      --viewer-bg: #dde3ea;
+      --viewer-bar: #1e293b;
+      --page-bg: #ffffff;
+      --surface-soft: #f8fafc;
+      --surface-muted: #f1f5f9;
+      --border-light: #e2e8f0;
+      --border-medium: #cbd5e1;
+
+      --navy: #0f2942;
+      --navy-mid: #1e3a5f;
+      --garnet: #991b1b;
+      --garnet-soft: #fef2f2;
+      --blue-accent: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --emerald: #047857;
+      --emerald-soft: #ecfdf5;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+
+      --text-primary: #0f172a;
+      --text-body: #334155;
+      --text-muted: #64748b;
+
+      --page-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+      --zoom-scale: 1;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background: var(--viewer-bg);
+      color: var(--text-primary);
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      padding-top: 56px;
+      padding-bottom: 48px;
+      line-height: 1.45;
+    }
+
+    /* ===================================================================== */
+    /* BARRA SUPERIOR ESTILO VISOR DE PDF                                    */
+    /* ===================================================================== */
+    .pdf-toolbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 52px;
+      z-index: 100;
+      background: var(--viewer-bar);
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+    }
+
+    .pdf-doc-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    .pdf-badge {
+      background: #dc2626;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 10.5px;
+      letter-spacing: 0.06em;
+      padding: 3px 7px;
+      border-radius: 4px;
+    }
+
+    .pdf-filename {
+      font-weight: 600;
+      color: #f1f5f9;
+      white-space: nowrap;
+    }
+
+    .pdf-page-indicator {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      padding: 3px 10px;
+      border-radius: 5px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      color: #e2e8f0;
+    }
+
+    .pdf-quick-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .pdf-nav-link {
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 5px;
+      transition: all 0.15s ease;
+    }
+
+    .pdf-nav-link:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+
+    .pdf-nav-link.active {
+      background: #ffffff;
+      color: var(--navy);
+    }
+
+    .pdf-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toolbar-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .toolbar-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .toolbar-btn.primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+    }
+
+    .toolbar-btn.primary:hover {
+      background: #1d4ed8;
+    }
+
+    /* ===================================================================== */
+    /* CONTENEDOR EN CASCADA DE LÁMINAS (FORMATO HOJAS PDF 16:9)             */
+    /* ===================================================================== */
+    .pdf-stream {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 30px;
+      padding: 24px 16px;
+      transform: scale(var(--zoom-scale));
+      transform-origin: top center;
+    }
+
+    .slide-sheet {
+      width: min(1160px, 96vw);
+      min-height: 652px;
+      background: var(--page-bg);
+      border: 1px solid #cfd8e3;
+      border-radius: 4px;
+      box-shadow: var(--page-shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      scroll-margin-top: 68px;
+    }
+
+    /* Cinta institucional superior en cada hoja */
+    .sheet-top-rule {
+      height: 6px;
+      width: 100%;
+      background: linear-gradient(90deg, var(--navy) 0%, var(--navy) 72%, var(--garnet) 72%, var(--garnet) 100%);
+      flex-shrink: 0;
+    }
+
+    .sheet-body {
+      flex: 1;
+      padding: 28px 44px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .sheet-footer {
+      height: 38px;
+      padding: 0 44px;
+      background: var(--surface-soft);
+      border-top: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .sheet-footer strong {
+      color: var(--navy);
+      font-weight: 700;
+    }
+
+    .page-num {
+      font-family: Consolas, monospace;
+      font-weight: 700;
+      color: var(--navy);
+      background: #e2e8f0;
+      padding: 2px 9px;
+      border-radius: 4px;
+    }
+
+    /* ===================================================================== */
+    /* ENCABEZADOS DE DIAPOSITIVA                                            */
+    /* ===================================================================== */
+    .slide-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      border-bottom: 2px solid var(--border-light);
+      padding-bottom: 10px;
+    }
+
+    .section-eyebrow {
+      font-size: 11.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--garnet);
+      margin-bottom: 3px;
+    }
+
+    .slide-title {
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--navy);
+      letter-spacing: -0.01em;
+      line-height: 1.18;
+    }
+
+    .slide-title span {
+      color: var(--garnet);
+    }
+
+    .header-badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 6px;
+      background: var(--blue-soft);
+      color: var(--navy-mid);
+      border: 1px solid #bfdbfe;
+      white-space: nowrap;
+    }
+
+    /* ===================================================================== */
+    /* PORTADA (PÁGINA 1)                                                    */
+    /* ===================================================================== */
+    .cover-layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .unsa-header-box {
+      border-left: 4px solid var(--garnet);
+      padding-left: 14px;
+      margin-bottom: 18px;
+    }
+
+    .unsa-header-box .u1 {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--navy);
+      letter-spacing: 0.04em;
+    }
+
+    .unsa-header-box .u2 {
+      font-size: 12.5px;
+      color: var(--text-body);
+      font-weight: 600;
+    }
+
+    .unsa-header-box .u3 {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .course-pill {
+      display: inline-block;
+      background: var(--garnet-soft);
+      color: var(--garnet);
+      border: 1px solid #fecaca;
+      font-size: 11.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 4px 11px;
+      border-radius: 5px;
+      margin-bottom: 10px;
+    }
+
+    .cover-main-title {
+      font-size: 46px;
+      font-weight: 900;
+      color: var(--navy);
+      letter-spacing: -0.02em;
+      line-height: 1.04;
+      margin-bottom: 10px;
+    }
+
+    .cover-main-title span {
+      color: var(--garnet);
+    }
+
+    .cover-subtitle {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--navy-mid);
+      line-height: 1.35;
+      margin-bottom: 12px;
+    }
+
+    .cover-abstract {
+      font-size: 13.8px;
+      color: var(--text-body);
+      line-height: 1.55;
+      margin-bottom: 18px;
+    }
+
+    .cover-meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .meta-item {
+      background: var(--surface-soft);
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+    }
+
+    .meta-item .lbl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .meta-item .val {
+      font-weight: 700;
+      color: var(--navy);
+    }
+
+    .team-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border-light);
+      border-top: 4px solid var(--navy);
+      border-radius: 10px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .team-box h3 {
+      font-size: 14.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--navy);
+      border-bottom: 1px solid var(--border-light);
+      padding-bottom: 8px;
+    }
+
+    .member-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: #ffffff;
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+
+    .avatar-box {
+      width: 54px;
+      height: 58px;
+      border-radius: 8px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border-medium);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .avatar-box img {
+      image-rendering: pixelated;
+      max-width: 90%;
+      max-height: 90%;
+      object-fit: contain;
+    }
+
+    .member-data h4 {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+
+    .member-data .mail {
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      color: var(--blue-accent);
+    }
+
+    .member-data .resp {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* ===================================================================== */
+    /* COMPONENTES REUTILIZABLES (GRILLAS, TARJETAS, TABLAS, FÓRMULAS)       */
+    /* ===================================================================== */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .index-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 6px;
+    }
+
+    .index-item {
+      display: flex;
+      gap: 16px;
+      padding: 18px 20px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border-light);
+      border-left: 4px solid var(--navy);
+      border-radius: 8px;
+      text-decoration: none;
+      color: inherit;
+      transition: all 0.16s ease;
+    }
+
+    .index-item:hover {
+      background: #ffffff;
+      border-left-color: var(--garnet);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+      transform: translateY(-2px);
+    }
+
+    .idx-number {
+      width: 46px;
+      height: 46px;
+      border-radius: 8px;
+      background: var(--navy);
+      color: #ffffff;
+      font-size: 20px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .index-item:hover .idx-number {
+      background: var(--garnet);
+    }
+
+    .idx-text h3 {
+      font-size: 16.5px;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 5px;
+    }
+
+    .idx-text p {
+      font-size: 13.2px;
+      color: var(--text-body);
+      margin-bottom: 8px;
+      line-height: 1.45;
+    }
+
+    .card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border-light);
+      border-radius: 10px;
+      padding: 15px 18px;
+    }
+
+    .card.accent-navy {
+      border-left: 4px solid var(--navy);
+    }
+
+    .card.accent-garnet {
+      border-left: 4px solid var(--garnet);
+    }
+
+    .card h3 {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 8px;
+    }
+
+    .bullet-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .bullet-list li {
+      position: relative;
+      padding-left: 16px;
+      font-size: 13.2px;
+      color: var(--text-body);
+      line-height: 1.46;
+    }
+
+    .bullet-list li::before {
+      content: "•";
+      position: absolute;
+      left: 2px;
+      top: 0;
+      color: var(--garnet);
+      font-weight: 900;
+    }
+
+    .bullet-list strong {
+      color: var(--text-primary);
+    }
+
+    code.inline {
+      font-family: Consolas, 'Cascadia Code', monospace;
+      font-size: 12px;
+      color: var(--navy-mid);
+      background: #e2e8f0;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .math-block {
+      font-family: 'Cambria Math', 'Times New Roman', serif;
+      font-size: 15px;
+      color: var(--navy);
+      background: #ffffff;
+      border: 1px solid var(--border-medium);
+      border-left: 4px solid var(--navy-mid);
+      padding: 7px 12px;
+      border-radius: 6px;
+      margin-top: 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .math-block .tag {
+      font-family: 'Segoe UI', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--garnet);
+    }
+
+    /* Tablas limpias académicas */
+    .clean-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.3px;
+      background: #ffffff;
+      border: 1px solid var(--border-light);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .clean-table th {
+      background: var(--navy);
+      color: #ffffff;
+      text-align: left;
+      padding: 7px 10px;
+      font-weight: 700;
+    }
+
+    .clean-table td {
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border-light);
+      color: var(--text-body);
+    }
+
+    .clean-table tr:nth-child(even) td {
+      background: var(--surface-soft);
+    }
+
+    /* Tarjetas de Figura / Simulador */
+    .figure-box {
+      background: #ffffff;
+      border: 1px solid var(--border-medium);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .figure-tabs {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tab-btns {
+      display: flex;
+      gap: 5px;
+    }
+
+    .tab-btn {
+      font-size: 11.8px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border-medium);
+      background: var(--surface-soft);
+      color: var(--text-body);
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--navy);
+      border-color: var(--navy);
+      color: #ffffff;
+    }
+
+    .figure-frame {
+      width: 100%;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid var(--border-light);
+      background: #0f172a;
+    }
+
+    .figure-frame img {
+      width: 100%;
+      max-height: 315px;
+      object-fit: contain;
+      display: block;
+      cursor: zoom-in;
+    }
+
+    .figure-frame canvas {
+      width: 100%;
+      height: 300px;
+      display: block;
+      cursor: crosshair;
+      background: #f8fafc;
+    }
+
+    .figure-caption {
+      font-size: 11.8px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .figure-caption strong {
+      color: var(--navy);
+    }
+
+    /* Indicadores KPI */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .kpi-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .kpi-card .num {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--navy);
+    }
+
+    .kpi-card .num.garnet { color: var(--garnet); }
+    .kpi-card .num.emerald { color: var(--emerald); }
+
+    .kpi-card .txt {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Badges pequeños */
+    .tag-pill {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      color: var(--navy-mid);
+      border: 1px solid var(--border-medium);
+      margin-right: 4px;
+    }
+
+    .tag-pill.green {
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      border-color: #a7f3d0;
+    }
+
+    .tag-pill.red {
+      background: var(--garnet-soft);
+      color: var(--garnet);
+      border-color: #fecaca;
+    }
+
+    /* Flujo de 4 pasos Pipeline Kinect */
+    .steps-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .step-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border-light);
+      border-top: 3px solid var(--navy);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .step-card:nth-child(even) {
+      border-top-color: var(--garnet);
+    }
+
+    .step-card .s-num {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: var(--garnet);
+    }
+
+    .step-card h4 {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--navy);
+      margin: 2px 0 4px;
+    }
+
+    .step-card p {
+      font-size: 12px;
+      color: var(--text-body);
+      line-height: 1.38;
+    }
+
+    /* Tira de las 7 Poses Definidas */
+    .poses-7-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+    }
+
+    .pose-item {
+      background: var(--surface-soft);
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+      padding: 7px 6px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .pose-item:hover, .pose-item.active {
+      background: #ffffff;
+      border-color: var(--garnet);
+      box-shadow: 0 4px 12px rgba(153, 27, 27, 0.12);
+    }
+
+    .pose-thumb {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #e2e8f0;
+      border-radius: 6px;
+      margin-bottom: 5px;
+    }
+
+    .pose-thumb img {
+      image-rendering: pixelated;
+      max-height: 58px;
+      max-width: 92%;
+      object-fit: contain;
+    }
+
+    .pose-label {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+
+    .pose-sub {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .sim-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--text-body);
+      background: var(--surface-soft);
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-light);
+    }
+
+    /* Lightbox Modal */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      background: rgba(15, 23, 42, 0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      cursor: zoom-out;
+    }
+
+    .lightbox.open { display: flex; }
+
+    .lightbox img {
+      max-width: 94vw;
+      max-height: 90vh;
+      border-radius: 6px;
+      background: #ffffff;
+      padding: 6px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    /* ===================================================================== */
+    /* EXPORTACIÓN / IMPRESIÓN EXACTA A PDF APISADO (1 HOJA POR LÁMINA)      */
+    /* ===================================================================== */
+    @page {
+      size: landscape;
+      margin: 0;
+    }
+
+    @media print {
+      body {
+        background: #ffffff !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .pdf-toolbar { display: none !important; }
+      .pdf-stream {
+        gap: 0 !important;
+        padding: 0 !important;
+        transform: none !important;
+      }
+      .slide-sheet {
+        width: 100vw !important;
+        height: 100vh !important;
+        min-height: 100vh !important;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        page-break-after: always;
+        break-after: page;
+      }
+    }
+
+    @media (max-width: 980px) {
+      .cover-layout, .grid-2, .index-grid { grid-template-columns: 1fr; }
+      .steps-4 { grid-template-columns: 1fr 1fr; }
+      .poses-7-grid { grid-template-columns: repeat(4, 1fr); }
+      .pdf-quick-links { display: none; }
+      .sheet-body { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- BARRA SUPERIOR ESTILO VISOR PDF -->
+  <header class="pdf-toolbar">
+    <div class="pdf-doc-info">
+      <span class="pdf-badge">PDF</span>
+      <span class="pdf-filename">Avance_Proyecto_KINECT_STRIKE_2D.pdf</span>
+      <span class="pdf-page-indicator" id="pageIndicator">Página 1 / 7</span>
+    </div>
+
+    <nav class="pdf-quick-links" id="navLinks">
+      <a href="#p1" class="pdf-nav-link active">1. Carátula</a>
+      <a href="#p2" class="pdf-nav-link">2. Índice</a>
+      <a href="#p3" class="pdf-nav-link">3. 1.ª Entrega</a>
+      <a href="#p4" class="pdf-nav-link">4. Waypoints</a>
+      <a href="#p5" class="pdf-nav-link">5. Física Predictiva</a>
+      <a href="#p6" class="pdf-nav-link">6. Kinect GPU</a>
+      <a href="#p7" class="pdf-nav-link">7. 7 Poses ML</a>
+    </nav>
+
+    <div class="pdf-actions">
+      <button class="toolbar-btn" onclick="adjustZoom(-0.08)" title="Reducir vista">−</button>
+      <button class="toolbar-btn" onclick="resetZoom()" id="zoomLabel" title="Restaurar zoom">100%</button>
+      <button class="toolbar-btn" onclick="adjustZoom(0.08)" title="Ampliar vista">+</button>
+      <button class="toolbar-btn primary" onclick="window.print()" title="Guardar como PDF real">⬇ Guardar / Imprimir PDF</button>
+    </div>
+  </header>
+
+  <!-- FLUJO EN CASCADA DE HOJAS (FORMATO PDF) -->
+  <main class="pdf-stream">
+
+    <!-- =================================================================== -->
+    <!-- PÁGINA 1: CARÁTULA                                                  -->
+    <!-- =================================================================== -->
+    <section class="slide-sheet" id="p1" data-page="1">
+      <div class="sheet-top-rule"></div>
+      <div class="sheet-body">
+        <div class="cover-layout">
+          <div>
+            <div class="unsa-header-box">
+              <div class="u1">UNIVERSIDAD NACIONAL DE SAN AGUSTÍN DE AREQUIPA</div>
+              <div class="u2">Facultad de Ingeniería de Producción y Servicios</div>
+              <div class="u3">Escuela Profesional de Ingeniería de Sistemas</div>
+            </div>
+
+            <span class="course-pill">Laboratorio de Desarrollo de Software para Juegos</span>
+            <h1 class="cover-main-title">KINECT STRIKE <span>2D</span></h1>
+            <h2 class="cover-subtitle">
+              Avance de Proyecto: Física Predictiva Balística, Navegación por Waypoints y Control Corporal con Azure Kinect DK
+            </h2>
+            <p class="cover-abstract">
+              Integración en Unity 6 de un motor de combate bidimensional (100 PPU / 14 FPS) con agentes autónomos de patrullaje por grafos y máquina de estados, balística predictiva discreta libre de deriva y clasificación somatosensorial de 7 poses definidas acelerada en GPU.
+            </p>
+
+            <div class="cover-meta-grid">
+              <div class="meta-item">
+                <span class="lbl">Docentes Asesores</span>
+                <span class="val">Dr. José Sulla Torres · Mg. Roxana Limache</span>
+              </div>
+              <div class="meta-item">
+                <span class="lbl">Tecnologías Base</span>
+                <span class="val">Unity 6 (C#) · Azure Kinect DK · Python ML</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="team-box">
+            <h3>Integrantes del Equipo</h3>
+
+            <div class="member-row">
+              <div class="avatar-box"><img src="img/char_chunli.png" alt="Chun-Li" /></div>
+              <div class="member-data">
+                <h4>Callo Quispe, Kevin</h4>
+                <div class="mail">kcalloc@unsa.edu.pe</div>
+                <div class="resp">Pipeline Azure Kinect DK, Clasificador ML 3D, Red UDP e Interfaz</div>
+              </div>
+            </div>
+
+            <div class="member-row">
+              <div class="avatar-box"><img src="img/char_ryu.png" alt="Ryu" /></div>
+              <div class="member-data">
+                <h4>Marquez Herrera, Marco</h4>
+                <div class="mail">mmarquezhe@unsa.edu.pe</div>
+                <div class="resp">Arquitectura Core 2D, Máquina de Estados de Combate y Modo Historia</div>
+              </div>
+            </div>
+
+            <div class="member-row">
+              <div class="avatar-box"><img src="img/char_ken.png" alt="Ken" /></div>
+              <div class="member-data">
+                <h4>Puma Apaza, Sebastian</h4>
+                <div class="mail">spumaap@unsa.edu.pe</div>
+                <div class="resp">Escenarios Parallax 2.5D, Física Predictiva Balística y Audio</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-footer">
+        <span><strong>UNSA · Ingeniería de Sistemas</strong> — Presentación de Avance de Proyecto (2026-B)</span>
+        <span class="page-num">01 / 07</span>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PÁGINA 2: ÍNDICE                                                    -->
+    <!-- =================================================================== -->
+    <section class="slide-sheet" id="p2" data-page="2">
+      <div class="sheet-top-rule"></div>
+      <div class="sheet-body">
+        <div class="slide-header">
+          <div>
+            <div class="section-eyebrow">Estructura de Contenidos</div>
+            <h2 class="slide-title">Índice General de la <span>Presentación</span></h2>
+          </div>
+          <span class="header-badge">Haz clic en cualquier sección para desplazarte</span>
+        </div>
+
+        <div class="index-grid">
+          <a href="#p3" class="index-item">
+            <div class="idx-number">01</div>
+            <div class="idx-text">
+              <h3>Resumen de la Primera Entrega</h3>
+              <p>Arquitectura base en Unity: pipeline de sprites pixel-perfect (100 PPU / 14 FPS), plantel de luchadores, escenarios 2.5D con Parallax, menú principal, modo historia y contrato <code class="inline">IFighterInput</code>.</p>
+              <span class="tag-pill">Base Consolidada</span>
+              <span class="tag-pill">14 FPS / 100 PPU</span>
+              <span class="tag-pill">3 Arenas</span>
+            </div>
+          </a>
+
+          <a href="#p4" class="index-item">
+            <div class="idx-number">02</div>
+            <div class="idx-text">
+              <h3>Sistema de Navegación por Waypoints y Sigilo</h3>
+              <p>Desarrollo del minijuego <em>Dojo Stealth</em>: topologías de recorrido <code class="inline">Loop</code> y <code class="inline">PingPong</code>, máquina de estados finitos (FSM) de 4 fases para guardias autónomos y shaders 2D.</p>
+              <span class="tag-pill green">Entrega Actual</span>
+              <span class="tag-pill">WaypointCircuit.cs</span>
+              <span class="tag-pill">FSM Reactiva</span>
+            </div>
+          </a>
+
+          <a href="#p5" class="index-item">
+            <div class="idx-number">03</div>
+            <div class="idx-text">
+              <h3>Física Predictiva y Balística Parabólica</h3>
+              <p>Simulación balística determinista en <em>Neon Siege</em>: emulación del integrador Euler semi-implícito de Box2D (Δt = 0.02 s), eliminación de deriva discreta e intercepción futura con escudos periódicos.</p>
+              <span class="tag-pill green">Entrega Actual</span>
+              <span class="tag-pill">SiegeBallistics.cs</span>
+              <span class="tag-pill">Error 0.000 m</span>
+            </div>
+          </a>
+
+          <a href="#p6" class="index-item">
+            <div class="idx-number">04</div>
+            <div class="idx-text">
+              <h3>Control Corporal con Azure Kinect DK y 7 Poses ML</h3>
+              <p>Aceleración automática en GPU RTX 3050 (30.1 FPS), cadena de filtrado articular 3D, clasificador Random Forest de 44 atributos estáticos y sincronización 1 a 1 con las 7 poses definidas.</p>
+              <span class="tag-pill green">Entrega Actual</span>
+              <span class="tag-pill">DirectML GPU</span>
+              <span class="tag-pill">95.92% Exactitud</span>
+            </div>
+          </a>
+        </div>
+      </div>
+      <div class="sheet-footer">
+        <span><strong>KINECT STRIKE 2D</strong> — Índice de Contenidos</span>
+        <span class="page-num">02 / 07</span>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PÁGINA 3: RESUMEN DE LA PRIMERA ENTREGA                             -->
+    <!-- =================================================================== -->
+    <section class="slide-sheet" id="p3" data-page="3">
+      <div class="sheet-top-rule"></div>
+      <div class="sheet-body">
+        <div class="slide-header">
+          <div>
+            <div class="section-eyebrow">Sección 01 · Antecedentes del Proyecto</div>
+            <h2 class="slide-title">Resumen de la <span>Primera Entrega</span></h2>
+          </div>
+          <span class="header-badge">Motor Base 2D y Flujo de Escenas</span>
+        </div>
+
+        <div class="grid-2">
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="card accent-navy">
+              <h3>1. Núcleo Gráfico y Combate 2D Pixel-Perfect</h3>
+              <ul class="bullet-list">
+                <li><strong>Pipeline de Sprites Estandarizado:</strong> Importador automático (<code class="inline">SF3AutoSpriteImporter</code>) configurado a <strong>100 PPU</strong>, filtro <em>Point</em> sin compresión y pivote <code class="inline">BottomCenter</code>.</li>
+                <li><strong>Animaciones a 14 FPS sin GC:</strong> Reproducción directa por cuadros (<code class="inline">SpriteFrameAnimator</code> y <code class="inline">animator.Play</code>) y colisionadores modulares <code class="inline">FighterHitbox</code> / <code class="inline">FighterHurtbox</code>.</li>
+                <li><strong>Personajes Integrados:</strong> Plantel funcional con <strong>Ryu, Ken, Chun-Li y Urien</strong> (locomoción, golpes normales, especiales, guardia y agachado).</li>
+              </ul>
+            </div>
+
+            <div class="card accent-garnet">
+              <h3>2. Arenas 2.5D con Parallax, Menú y Abstracción de Entrada</h3>
+              <ul class="bullet-list">
+                <li><strong>3 Escenarios Multicapa:</strong> <em>Suzaku Castle</em> (Japón), <em>Crowded Street</em> (China) y <em>Olympian Tomb</em> (Grecia) con profundidad <code class="inline">ParallaxBackground</code> y <code class="inline">FightHUD</code> de 99 s.</li>
+                <li><strong>Navegación Completa:</strong> Menú Principal jerárquico (<code class="inline">MainMenu_Scene</code>), Prólogo Cinemático Ryu vs Ken (<code class="inline">StoryMode_Scene</code>) y pantalla de carga interactiva.</li>
+                <li><strong>Interfaz <code class="inline">IFighterInput</code>:</strong> Desacoplamiento total entre el controlador del luchador y la fuente de comandos (teclado o sensor Kinect).</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="figure-box">
+            <div class="figure-frame">
+              <img src="img/primera_entrega_showcase.png" alt="Resumen Primera Entrega" onclick="openLightbox(this.src)" />
+            </div>
+            <div class="figure-caption">
+              <strong>Figura 1.</strong> Combate base 2D en <em>Crowded Street</em> con sprites a 100 PPU, cadencia de 14 FPS y HUD arcade. (Clic para ampliar).
+            </div>
+            <div class="kpi-strip">
+              <div class="kpi-card">
+                <div class="num">14 FPS</div>
+                <div class="txt">Animación Fiel (100 PPU)</div>
+              </div>
+              <div class="kpi-card">
+                <div class="num garnet">3 Arenas</div>
+                <div class="txt">Japón · China · Grecia</div>
+              </div>
+              <div class="kpi-card">
+                <div class="num emerald">IFighterInput</div>
+                <div class="txt">Entrada Desacoplada</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-footer">
+        <span><strong>KINECT STRIKE 2D</strong> — Sección 01: Resumen de la Primera Entrega</span>
+        <span class="page-num">03 / 07</span>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PÁGINA 4: DESARROLLO ACTUAL — WAYPOINTS Y SIGILO                    -->
+    <!-- =================================================================== -->
+    <section class="slide-sheet" id="p4" data-page="4">
+      <div class="sheet-top-rule"></div>
+      <div class="sheet-body">
+        <div class="slide-header">
+          <div>
+            <div class="section-eyebrow">Sección 02 · Desarrollo de la Entrega Actual</div>
+            <h2 class="slide-title">Navegación Autónoma por <span>Waypoints y Sigilo (FSM)</span></h2>
+          </div>
+          <span class="header-badge">Escena: minijuegowaypoint.unity</span>
+        </div>
+
+        <div class="grid-2">
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="card accent-navy">
+              <h3>Topologías de Ruta en <code class="inline">WaypointCircuit.cs</code></h3>
+              <ul class="bullet-list">
+                <li><strong>Modo Cíclico <code class="inline">Loop</code> (Ken · 6 nodos WP_A1–A6):</strong> Patrullaje continuo sobre el perímetro del dojo (14.8 m × 8.0 m).</li>
+                <li><strong>Modo Vaivén <code class="inline">PingPong</code> (Sean · 4 nodos WP_B1–B4):</strong> Inversión de signo direccional en los extremos para rodear los obstáculos con shader <code class="inline">RockStone2D</code>.</li>
+                <li><strong>Reincorporación Óptima (<code class="inline">GetClosestWaypointIndex</code>):</strong> Al finalizar una persecución, retoma el nodo más cercano en <strong>0.012 ms</strong> (0 asignaciones GC).</li>
+              </ul>
+              <div class="math-block">
+                <span>Loop: <i>i</i><sub><i>k</i>+1</sub> = (<i>i<sub>k</sub></i> + 1) mod <i>N</i> &nbsp;&nbsp;|&nbsp;&nbsp; PingPong: <i>i</i><sub><i>k</i>+1</sub> = <i>i<sub>k</sub></i> + <i>d<sub>k</sub></i></span>
+                <span class="tag">Progresión</span>
+              </div>
+            </div>
+
+            <table class="clean-table">
+              <thead>
+                <tr>
+                  <th>Estado FSM (<code style="color:#fff;">WaypointPatrolNPC</code>)</th>
+                  <th>Condición de Entrada</th>
+                  <th>Respuesta Cinemática</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Patrolling</strong></td>
+                  <td>Arranque o fin de espera</td>
+                  <td>Avance rectilíneo al nodo activo (2.8–3.2 m/s)</td>
+                </tr>
+                <tr>
+                  <td><strong>WaitingAtWaypoint</strong></td>
+                  <td>Distancia a nodo ≤ 0.20 m</td>
+                  <td>Pausa de vigilancia en <code>idle_stance</code> (0.8–1.2 s)</td>
+                </tr>
+                <tr>
+                  <td><strong style="color:var(--garnet);">ChasingPlayer</strong></td>
+                  <td>‖<b>p</b><sub>Ryu</sub> − <b>p</b><sub>G</sub>‖ ≤ <i>R<sub>d</sub></i> (2.3 m)</td>
+                  <td>Persecución activa acelerada (3.8–4.0 m/s)</td>
+                </tr>
+                <tr>
+                  <td><strong>Alert (Captura)</strong></td>
+                  <td>Distancia ≤ 0.85 m</td>
+                  <td>Captura inmediata; 4 orbes abren Portal Rinnegan</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="figure-box">
+            <div class="figure-tabs">
+              <div class="tab-btns">
+                <button class="tab-btn active" id="btnWpImg" onclick="switchWpTab('img')">Captura Escena</button>
+                <button class="tab-btn" id="btnWpSim" onclick="switchWpTab('sim')">Probar Simulador FSM</button>
+              </div>
+              <span style="font-size:11.5px; color:var(--text-muted);" id="wpHint">Clic en imagen para zoom</span>
+            </div>
+
+            <div class="figure-frame" id="wpImgView">
+              <img src="img/waypoints_scene.png" alt="Escena Waypoints Dojo Stealth" onclick="openLightbox(this.src)" />
+            </div>
+
+            <div class="figure-frame" id="wpSimView" style="display:none;">
+              <canvas id="wpCanvas" width="700" height="390"></canvas>
+            </div>
+
+            <div class="figure-caption">
+              <strong>Figura 2.</strong> Topología del escenario de sigilo: circuito exterior <em>Loop</em> (Ken), circuito interior <em>PingPong</em> (Sean), radios de detección y portal de extracción.
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-footer">
+        <span><strong>KINECT STRIKE 2D</strong> — Sección 02: Navegación por Waypoints y FSM</span>
+        <span class="page-num">04 / 07</span>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PÁGINA 5: DESARROLLO ACTUAL — FÍSICA PREDICTIVA BALÍSTICA           -->
+    <!-- =================================================================== -->
+    <section class="slide-sheet" id="p5" data-page="5">
+      <div class="sheet-top-rule"></div>
+      <div class="sheet-body">
+        <div class="slide-header">
+          <div>
+            <div class="section-eyebrow">Sección 03 · Desarrollo de la Entrega Actual</div>
+            <h2 class="slide-title">Física Predictiva y <span>Balística Parabólica (Neon Siege)</span></h2>
+          </div>
+          <span class="header-badge">Escena: NeonSiege.unity · SiegeBallistics.cs</span>
+        </div>
+
+        <div class="grid-2">
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="card accent-navy">
+              <h3>Integración Euler Semi-Implícita y Eliminación de Deriva</h3>
+              <p style="font-size:13px; color:var(--text-body);">
+                Box2D simula proyectiles con paso discreto fijo <strong>Δt = 0.02 s (50 Hz)</strong>. Emplear la ecuación continua clásica acumula una deriva vertical <i>E<sub>y</sub></i>(<i>T</i>) = ½<i>g</i>Δ<i>t·T</i> equivalente a <strong>0.294 m</strong> en 3 s (mayor al radio del proyectil <i>r</i> = 0.14 m), fallando el tiro:
+              </p>
+              <div class="math-block">
+                <span><b>v</b><sup><i>n</i>+1</sup> = <b>v</b><sup><i>n</i></sup> + <b>g</b>Δ<i>t</i> , &nbsp;&nbsp;&nbsp; <b>p</b><sup><i>n</i>+1</sup> = <b>p</b><sup><i>n</i></sup> + <b>v</b><sup><i>n</i>+1</sup>Δ<i>t</i></span>
+                <span class="tag">Integrador Box2D</span>
+              </div>
+              <div class="math-block">
+                <span><i>v</i><sub>0<i>y</i></sub> = [<i>D<sub>y</sub></i>(<i>t</i><sub>0</sub>+<i>T</i>) − <i>O<sub>y</sub></i>] / <i>T</i> − ½ <i>g</i> Δ<i>t</i> (<i>N</i> + 1)</span>
+                <span class="tag">Solución Exacta</span>
+              </div>
+            </div>
+
+            <div class="card accent-garnet">
+              <h3>Predicción Espaciotemporal y Bisección Numérica</h3>
+              <ul class="bullet-list">
+                <li><strong>Intercepción Futura:</strong> Evalúa tiempos candidatos <i>T = N·Δt</i> hacia la posición futura <b>D</b>(<i>t</i><sub>0</sub> + <i>T</i>) del blanco móvil oscilante.</li>
+                <li><strong>Fase de Escudos Aegis y Obstáculos:</strong> Verifica que el escudo periódico esté inactivo en <i>t</i><sub>0</sub> + <i>T</i> y descarta impactos previos contra muros de acero.</li>
+                <li><strong>Bisección (14 iteraciones):</strong> Resuelve arcos bajo y alto con <strong>0.000 m de error</strong> y <strong>96.3% de acierto</strong> (26/27 tiros en campaña).</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="figure-box">
+            <div class="figure-tabs">
+              <div class="tab-btns">
+                <button class="tab-btn active" id="btnPhysImg" onclick="switchPhysTab('img')">Captura Neon Siege</button>
+                <button class="tab-btn" id="btnPhysSim" onclick="switchPhysTab('sim')">Simulador Discreto vs. Continuo</button>
+              </div>
+              <span class="tag-pill green">Error: 0.000 m</span>
+            </div>
+
+            <div class="figure-frame" id="physImgView">
+              <img src="img/predictive_physics.png" alt="Física Predictiva Neon Siege" onclick="openLightbox(this.src)" />
+            </div>
+
+            <div id="physSimView" style="display:none;">
+              <div class="figure-frame">
+                <canvas id="physCanvas" width="700" height="285"></canvas>
+              </div>
+              <div class="sim-bar" style="margin-top:6px;">
+                <label>Vuelo <b>T</b>: <input type="range" id="flightSlider" min="1.2" max="3.4" step="0.1" value="2.6" oninput="updatePhysLabel()" /> <strong id="flightVal">2.6 s</strong></label>
+                <button class="tab-btn active" onclick="fireBallisticSim()">Disparar</button>
+                <span style="font-size:11px; color:var(--text-muted);">Azul: Euler Discreto · Rojo punteado: Continuo con deriva</span>
+              </div>
+            </div>
+
+            <div class="kpi-strip">
+              <div class="kpi-card">
+                <div class="num emerald">0.000 m</div>
+                <div class="txt">Error vs. Box2D</div>
+              </div>
+              <div class="kpi-card">
+                <div class="num garnet">0.294 m</div>
+                <div class="txt">Deriva Anulada (3 s)</div>
+              </div>
+              <div class="kpi-card">
+                <div class="num">96.3 %</div>
+                <div class="txt">Efectividad (5 Fases)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-footer">
+        <span><strong>KINECT STRIKE 2D</strong> — Sección 03: Física Predictiva y Balística Parabólica</span>
+        <span class="page-num">05 / 07</span>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PÁGINA 6: DESARROLLO ACTUAL — PIPELINE AZURE KINECT + GPU + FILTROS -->
+    <!-- =================================================================== -->
+    <section class="slide-sheet" id="p6" data-page="6">
+      <div class="sheet-top-rule"></div>
+      <div class="sheet-body">
+        <div class="slide-header">
+          <div>
+            <div class="section-eyebrow">Sección 04A · Percepción Somatosensorial 3D</div>
+            <h2 class="slide-title">Pipeline <span>Azure Kinect DK</span>, Aceleración GPU y Filtrado 3D</h2>
+          </div>
+          <span class="header-badge">30.1 FPS Reales · Latencia 18.49 ms</span>
+        </div>
+
+        <div class="steps-4">
+          <div class="step-card">
+            <div class="s-num">Paso 01 · GPU Dedicada</div>
+            <h4>Guardia RTX 3050</h4>
+            <p>Selección automática DXGI (<code class="inline">GpuPreference=2</code>) sobre NVIDIA RTX 3050 (DirectML) aún en ahorro de batería (~14 ms).</p>
+          </div>
+          <div class="step-card">
+            <div class="s-num">Paso 02 · Hilo Asíncrono</div>
+            <h4>Captura NFOV 30 FPS</h4>
+            <p>Worker no bloqueante (<em>latest-wins</em>) que extrae las 32 articulaciones métricas por <code class="inline">ctypes</code> sin pérdidas de cuadros.</p>
+          </div>
+          <div class="step-card">
+            <div class="s-num">Paso 03 · Filtros 3D</div>
+            <h4>Mediana w=5 + Filtro 1€</h4>
+            <p><code class="inline">ConfidenceGate3D</code> + Mediana Temporal Condicional (elimina picos ToF sin congelar golpes rápidos) + <code class="inline">OneEuroFilter</code>.</p>
+          </div>
+          <div class="step-card">
+            <div class="s-num">Paso 04 · Red Local</div>
+            <h4>UDP JSON → Unity</h4>
+            <p>Transmisión en <code class="inline">127.0.0.1:5005</code> hacia <code class="inline">KinectUDPReceiver</code> con control de secuencia (<code class="inline">seq</code>) y flanco de ataque.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <table class="clean-table">
+            <thead>
+              <tr>
+                <th>Etapa del Pipeline (Presupuesto 30 FPS = 33.33 ms)</th>
+                <th>Tiempo Medio</th>
+                <th>Desempeño</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Captura ToF + Inferencia DNN en RTX 3050 (DirectML)</td>
+                <td><strong>14.1 – 16.6 ms</strong></td>
+                <td><span class="tag-pill green">dGPU Activa</span></td>
+              </tr>
+              <tr>
+                <td>Cadena de Filtrado 3D + Extracción de 44 Atributos</td>
+                <td><strong>0.82 ms</strong></td>
+                <td><span class="tag-pill">Vectorizado</span></td>
+              </tr>
+              <tr>
+                <td>Inferencia Random Forest (200 árboles) + Envío UDP</td>
+                <td><strong>0.62 ms</strong></td>
+                <td><span class="tag-pill">Tiempo Real</span></td>
+              </tr>
+              <tr>
+                <td>Recepción Thread-Safe en Unity (<code class="inline">KinectFighterInput</code>)</td>
+                <td><strong>0.45 ms</strong></td>
+                <td><span class="tag-pill">0 Bloqueos</span></td>
+              </tr>
+              <tr>
+                <td><strong style="color:var(--navy);">Latencia Total Extremo a Extremo</strong></td>
+                <td><strong style="color:var(--emerald);">18.49 ms</strong></td>
+                <td><span class="tag-pill green">+14.84 ms Holgura</span></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="figure-box">
+            <div class="figure-frame">
+              <img src="img/kinect_7poses_studio.png" alt="Estudio Azure Kinect en Vivo" style="max-height:235px;" onclick="openLightbox(this.src)" />
+            </div>
+            <div class="figure-caption">
+              <strong>Figura 3.</strong> Estudio en vivo con proyección frontal/sagital de las 32 articulaciones sobre GPU RTX 3050 a 30 FPS.
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-footer">
+        <span><strong>KINECT STRIKE 2D</strong> — Sección 04A: Pipeline Azure Kinect DK y Estabilización 3D</span>
+        <span class="page-num">06 / 07</span>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PÁGINA 7: DESARROLLO ACTUAL — CLASIFICADOR ML Y 7 POSES DEFINIDAS   -->
+    <!-- =================================================================== -->
+    <section class="slide-sheet" id="p7" data-page="7">
+      <div class="sheet-top-rule"></div>
+      <div class="sheet-body">
+        <div class="slide-header">
+          <div>
+            <div class="section-eyebrow">Sección 04B · Machine Learning Postural y Sincronización</div>
+            <h2 class="slide-title">Clasificador Geométrico y las <span>7 Poses Definidas</span></h2>
+          </div>
+          <span class="header-badge">Disparo Único: 1 Pose = 1 Animación</span>
+        </div>
+
+        <div class="poses-7-grid">
+          <div class="pose-item active" onclick="selectPose(this, '1. IDLE (Guardia Neutral)', 'Postura base relajada; rearma el identificador para habilitar el siguiente golpe único.')">
+            <div class="pose-thumb"><img src="img/pose_idle.png" alt="Idle" /></div>
+            <div class="pose-label">idle</div>
+            <div class="pose-sub">Base Neutral</div>
+          </div>
+          <div class="pose-item" onclick="selectPose(this, '2. PUNCH_RIGHT (Puño Derecho)', 'Extensión horizontal derecha >= 0.48 Lb. Ejecuta 1 sola animación de golpe fuerte derecho.')">
+            <div class="pose-thumb"><img src="img/pose_punch_right.png" alt="Punch Right" /></div>
+            <div class="pose-label">punch_right</div>
+            <div class="pose-sub">1x Golpe</div>
+          </div>
+          <div class="pose-item" onclick="selectPose(this, '3. PUNCH_LEFT (Puño Izquierdo)', 'Extensión horizontal izquierda >= 0.48 Lb. Ejecuta 1 sola animación de jab izquierdo.')">
+            <div class="pose-thumb"><img src="img/pose_punch_left.png" alt="Punch Left" /></div>
+            <div class="pose-label">punch_left</div>
+            <div class="pose-sub">1x Golpe</div>
+          </div>
+          <div class="pose-item" onclick="selectPose(this, '4. KICK_RIGHT (Patada Derecha)', 'Asimetría vertical de tobillos (> +0.06). Reproduce 1 sola vez la patada derecha.')">
+            <div class="pose-thumb"><img src="img/pose_kick_right.png" alt="Kick Right" /></div>
+            <div class="pose-label">kick_right</div>
+            <div class="pose-sub">1x Golpe</div>
+          </div>
+          <div class="pose-item" onclick="selectPose(this, '5. KICK_LEFT (Patada Izquierda)', 'Asimetría vertical de tobillos (< -0.06). Reproduce 1 sola vez la patada izquierda.')">
+            <div class="pose-thumb"><img src="img/pose_kick_left.png" alt="Kick Left" /></div>
+            <div class="pose-label">kick_left</div>
+            <div class="pose-sub">1x Golpe</div>
+          </div>
+          <div class="pose-item" onclick="selectPose(this, '6. CROUCH (Agachado)', 'Reducción de distancia pelvis-tobillo normalizada. Mantiene postura agachada activa.')">
+            <div class="pose-thumb"><img src="img/pose_crouch.png" alt="Crouch" /></div>
+            <div class="pose-label">crouch</div>
+            <div class="pose-sub">Postura Activa</div>
+          </div>
+          <div class="pose-item" onclick="selectPose(this, '7. BLOCK (Bloqueo Alto)', 'Elevación de muñecas frente al torso superior. Mantiene guardia defensiva activa.')">
+            <div class="pose-thumb"><img src="img/pose_block.png" alt="Block" /></div>
+            <div class="pose-label">block</div>
+            <div class="pose-sub">Defensa Activa</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card accent-navy">
+            <h3 id="poseTitle">Pose Seleccionada: 1. IDLE (Guardia Neutral)</h3>
+            <p id="poseDesc" style="font-size:13px; color:var(--garnet); font-weight:600; margin-bottom:8px;">
+              Postura base relajada; rearma el identificador para habilitar el siguiente golpe único.
+            </p>
+            <ul class="bullet-list">
+              <li><strong>44 Descriptores Geométricos Invariantes a Velocidad:</strong> Normalizados por antropometría del jugador (brazo <i>L<sub>b</sub></i>, pierna <i>L<sub>p</sub></i> y torso) sobre <strong>14 sujetos (98 secuencias)</strong>.</li>
+              <li><strong>Precisión Validada (Random Forest 200 árboles / ONNX):</strong> Incremento de 24.5% (enfoque cinemático previo) a <strong>100% en poses estáticas</strong> y <strong>95.92% ± 5.20%</strong> en validación cruzada por sujeto (<em>GroupKFold</em>).</li>
+              <li><strong>Coincidencia Directa sin Bucle Continuo:</strong> Mediante flanco <code class="inline">trigger_id</code> en <code class="inline">KinectFighterInput.cs</code>, cada pose de ataque dispara <strong>exactamente 1 animación</strong> en el personaje y calibración inicial de 1.5 s sin falsos disparos.</li>
+            </ul>
+          </div>
+
+          <div class="figure-box">
+            <div class="figure-frame">
+              <img src="img/kinect_duel_2d.png" alt="Combate sincronizado con las 7 poses" style="max-height:225px;" onclick="openLightbox(this.src)" />
+            </div>
+            <div class="figure-caption">
+              <strong>Figura 4.</strong> Sincronización en tiempo real entre las 7 poses corporales del jugador y las animaciones del luchador en Unity.
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-footer">
+        <span><strong>KINECT STRIKE 2D</strong> — Sección 04B: Clasificador Geométrico ML y 7 Poses Definidas</span>
+        <span class="page-num">07 / 07</span>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL ZOOM DE IMÁGENES -->
+  <div class="lightbox" id="lightbox" onclick="closeLightbox()">
+    <img id="lightboxImg" src="" alt="Figura ampliada" />
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. INDICADOR DE PÁGINA ACTIVA EN CASCADA + ZOOM ESTILO PDF
+    // =========================================================================
+    const sheets = Array.from(document.querySelectorAll('.slide-sheet'));
+    const navLinks = Array.from(document.querySelectorAll('.pdf-nav-link'));
+    const pageIndicator = document.getElementById('pageIndicator');
+    let currentZoom = 1;
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const p = parseInt(entry.target.dataset.page, 10);
+          pageIndicator.textContent = `Página ${p} / ${sheets.length}`;
+          navLinks.forEach((lnk, idx) => lnk.classList.toggle('active', idx === p - 1));
+        }
+      });
+    }, { threshold: 0.45 });
+
+    sheets.forEach(s => observer.observe(s));
+
+    function adjustZoom(delta) {
+      currentZoom = Math.min(1.25, Math.max(0.75, +(currentZoom + delta).toFixed(2)));
+      document.documentElement.style.setProperty('--zoom-scale', currentZoom);
+      document.getElementById('zoomLabel').textContent = `${Math.round(currentZoom * 100)}%`;
+    }
+
+    function resetZoom() {
+      currentZoom = 1;
+      document.documentElement.style.setProperty('--zoom-scale', 1);
+      document.getElementById('zoomLabel').textContent = '100%';
+    }
+
+    function openLightbox(src) {
+      document.getElementById('lightboxImg').src = src;
+      document.getElementById('lightbox').classList.add('open');
+    }
+
+    function closeLightbox() {
+      document.getElementById('lightbox').classList.remove('open');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeLightbox();
+    });
+
+    function selectPose(el, title, desc) {
+      document.querySelectorAll('.pose-item').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+      document.getElementById('poseTitle').textContent = `Pose Seleccionada: ${title}`;
+      document.getElementById('poseDesc').textContent = desc;
+    }
+
+    // =========================================================================
+    // 2. SIMULADOR INTERACTIVO DE WAYPOINTS (Modo Claro Editorial)
+    // =========================================================================
+    let wpSimActive = false;
+    const wpCanvas = document.getElementById('wpCanvas');
+    const wpCtx = wpCanvas.getContext('2d');
+
+    const loopNodes = [
+      {x: 85, y: 60, id: 'WP_A1'}, {x: 345, y: 52, id: 'WP_A2'}, {x: 610, y: 60, id: 'WP_A3'},
+      {x: 610, y: 335, id: 'WP_A4'}, {x: 345, y: 342, id: 'WP_A5'}, {x: 85, y: 335, id: 'WP_A6'}
+    ];
+    const pingNodes = [
+      {x: 205, y: 295, id: 'WP_B1'}, {x: 300, y: 200, id: 'WP_B2'},
+      {x: 465, y: 115, id: 'WP_B3'}, {x: 390, y: 215, id: 'WP_B4'}
+    ];
+    const rocks = [
+      {x: 170, y: 90, w: 68, h: 150},
+      {x: 315, y: 160, w: 62, h: 92},
+      {x: 438, y: 170, w: 74, h: 150}
+    ];
+
+    const player = { x: 120, y: 220 };
+    const kenGuard = { x: 175, y: 58, idx: 1, dir: 1, state: 'Patrolling', wait: 0, rDet: 108, rCatch: 32 };
+    const seanGuard = { x: 340, y: 175, idx: 2, dir: 1, state: 'Patrolling', wait: 0, rDet: 100, rCatch: 32 };
+
+    wpCanvas.addEventListener('mousemove', (e) => {
+      const r = wpCanvas.getBoundingClientRect();
+      player.x = ((e.clientX - r.left) / r.width) * wpCanvas.width;
+      player.y = ((e.clientY - r.top) / r.height) * wpCanvas.height;
+    });
+
+    function switchWpTab(mode) {
+      document.getElementById('btnWpImg').classList.toggle('active', mode === 'img');
+      document.getElementById('btnWpSim').classList.toggle('active', mode === 'sim');
+      document.getElementById('wpImgView').style.display = mode === 'img' ? 'block' : 'none';
+      document.getElementById('wpSimView').style.display = mode === 'sim' ? 'block' : 'none';
+      document.getElementById('wpHint').textContent = mode === 'sim' ? 'Mueve el cursor para desplazar a Ryu' : 'Clic en imagen para zoom';
+      wpSimActive = (mode === 'sim');
+    }
+
+    function closestNodeIdx(npc, nodes) {
+      let best = 0, bestD = Infinity;
+      nodes.forEach((n, i) => {
+        const d2 = (n.x - npc.x) ** 2 + (n.y - npc.y) ** 2;
+        if (d2 < bestD) { bestD = d2; best = i; }
+      });
+      return best;
+    }
+
+    function updateGuard(npc, nodes, isPingPong, dt) {
+      const distPlayer = Math.hypot(player.x - npc.x, player.y - npc.y);
+      if (distPlayer <= npc.rCatch) { npc.state = 'Alert (Captura)'; return; }
+      if (distPlayer <= npc.rDet) {
+        npc.state = 'ChasingPlayer';
+        npc.x += ((player.x - npc.x) / distPlayer) * 140 * dt;
+        npc.y += ((player.y - npc.y) / distPlayer) * 140 * dt;
+        return;
+      }
+      if (npc.state === 'ChasingPlayer' || npc.state === 'Alert (Captura)') {
+        npc.idx = closestNodeIdx(npc, nodes);
+        npc.state = 'Patrolling';
+      }
+      if (npc.state === 'Waiting') {
+        npc.wait -= dt;
+        if (npc.wait <= 0) {
+          if (!isPingPong) npc.idx = (npc.idx + 1) % nodes.length;
+          else {
+            if (npc.idx + npc.dir >= nodes.length || npc.idx + npc.dir < 0) npc.dir *= -1;
+            npc.idx += npc.dir;
+          }
+          npc.state = 'Patrolling';
+        }
+        return;
+      }
+      const target = nodes[npc.idx];
+      const d = Math.hypot(target.x - npc.x, target.y - npc.y);
+      if (d < 8) { npc.state = 'Waiting'; npc.wait = 0.55; }
+      else {
+        npc.x += ((target.x - npc.x) / d) * 92 * dt;
+        npc.y += ((target.y - npc.y) / d) * 92 * dt;
+      }
+    }
+
+    function renderWpSim() {
+      if (wpSimActive) {
+        const dt = 1 / 60;
+        updateGuard(kenGuard, loopNodes, false, dt);
+        updateGuard(seanGuard, pingNodes, true, dt);
+
+        wpCtx.fillStyle = '#f8fafc';
+        wpCtx.fillRect(0, 0, wpCanvas.width, wpCanvas.height);
+
+        wpCtx.strokeStyle = '#e2e8f0';
+        for (let x = 0; x < wpCanvas.width; x += 35) {
+          wpCtx.beginPath(); wpCtx.moveTo(x, 0); wpCtx.lineTo(x, wpCanvas.height); wpCtx.stroke();
+        }
+        for (let y = 0; y < wpCanvas.height; y += 35) {
+          wpCtx.beginPath(); wpCtx.moveTo(0, y); wpCtx.lineTo(wpCanvas.width, y); wpCtx.stroke();
+        }
+
+        rocks.forEach(rk => {
+          wpCtx.fillStyle = '#cbd5e1';
+          wpCtx.strokeStyle = '#64748b';
+          wpCtx.lineWidth = 1.5;
+          wpCtx.fillRect(rk.x, rk.y, rk.w, rk.h);
+          wpCtx.strokeRect(rk.x, rk.y, rk.w, rk.h);
+        });
+
+        wpCtx.strokeStyle = '#1d4ed8';
+        wpCtx.lineWidth = 2;
+        wpCtx.beginPath();
+        loopNodes.forEach((n, i) => i === 0 ? wpCtx.moveTo(n.x, n.y) : wpCtx.lineTo(n.x, n.y));
+        wpCtx.closePath();
+        wpCtx.stroke();
+        loopNodes.forEach(n => {
+          wpCtx.fillStyle = '#1d4ed8';
+          wpCtx.beginPath(); wpCtx.arc(n.x, n.y, 5, 0, Math.PI * 2); wpCtx.fill();
+          wpCtx.fillStyle = '#0f2942';
+          wpCtx.font = 'bold 10px Consolas';
+          wpCtx.fillText(n.id, n.x - 16, n.y - 9);
+        });
+
+        wpCtx.strokeStyle = '#991b1b';
+        wpCtx.beginPath();
+        pingNodes.forEach((n, i) => i === 0 ? wpCtx.moveTo(n.x, n.y) : wpCtx.lineTo(n.x, n.y));
+        wpCtx.stroke();
+        pingNodes.forEach(n => {
+          wpCtx.fillStyle = '#991b1b';
+          wpCtx.beginPath(); wpCtx.arc(n.x, n.y, 5, 0, Math.PI * 2); wpCtx.fill();
+          wpCtx.fillText(n.id, n.x - 16, n.y + 16);
+        });
+
+        [
+          { g: kenGuard, name: 'Ken (Loop)', col: '#0f2942' },
+          { g: seanGuard, name: 'Sean (PingPong)', col: '#991b1b' }
+        ].forEach(({ g, name, col }) => {
+          wpCtx.strokeStyle = g.state === 'ChasingPlayer' ? 'rgba(220,38,38,0.55)' : 'rgba(15,41,66,0.22)';
+          wpCtx.lineWidth = 1.5;
+          wpCtx.beginPath(); wpCtx.arc(g.x, g.y, g.rDet, 0, Math.PI * 2); wpCtx.stroke();
+
+          wpCtx.fillStyle = col;
+          wpCtx.beginPath(); wpCtx.arc(g.x, g.y, 10, 0, Math.PI * 2); wpCtx.fill();
+          wpCtx.fillStyle = col;
+          wpCtx.font = 'bold 11px Segoe UI';
+          wpCtx.fillText(`${name}: ${g.state}`, g.x - 48, g.y - 15);
+        });
+
+        wpCtx.fillStyle = '#047857';
+        wpCtx.beginPath(); wpCtx.arc(player.x, player.y, 10, 0, Math.PI * 2); wpCtx.fill();
+        wpCtx.font = 'bold 11px Segoe UI';
+        wpCtx.fillText('Ryu (Jugador)', player.x - 34, player.y + 22);
+      }
+      requestAnimationFrame(renderWpSim);
+    }
+    requestAnimationFrame(renderWpSim);
+
+    // =========================================================================
+    // 3. SIMULADOR BALÍSTICO (Modo Claro Editorial)
+    // =========================================================================
+    let physSimActive = false;
+    const physCanvas = document.getElementById('physCanvas');
+    const physCtx = physCanvas.getContext('2d');
+    let simTime = 0;
+    let shotState = null;
+
+    function switchPhysTab(mode) {
+      document.getElementById('btnPhysImg').classList.toggle('active', mode === 'img');
+      document.getElementById('btnPhysSim').classList.toggle('active', mode === 'sim');
+      document.getElementById('physImgView').style.display = mode === 'img' ? 'block' : 'none';
+      document.getElementById('physSimView').style.display = mode === 'sim' ? 'block' : 'none';
+      physSimActive = (mode === 'sim');
+      if (physSimActive && !shotState) fireBallisticSim();
+    }
+
+    function updatePhysLabel() {
+      document.getElementById('flightVal').textContent = parseFloat(document.getElementById('flightSlider').value).toFixed(1) + ' s';
+    }
+
+    const originPt = { x: 90, y: 235 };
+    const PX_PER_M = 38;
+    const G_VAL = 9.81;
+    const DT_FIXED = 0.02;
+
+    function targetPosAt(tSec) {
+      return {
+        x: 545 + Math.sin(tSec * 1.3) * 44,
+        y: 170 + Math.cos(tSec * 1.7) * 28
+      };
+    }
+
+    function fireBallisticSim() {
+      const T = parseFloat(document.getElementById('flightSlider').value);
+      const N = Math.round(T / DT_FIXED);
+      const exactT = N * DT_FIXED;
+      const hitTarget = targetPosAt(simTime + exactT);
+
+      const dx_m = (hitTarget.x - originPt.x) / PX_PER_M;
+      const dy_m = (originPt.y - hitTarget.y) / PX_PER_M;
+
+      const v0x = dx_m / exactT;
+      const v0y_discrete = (dy_m / exactT) + 0.5 * G_VAL * DT_FIXED * (N + 1);
+      const v0y_cont = (dy_m / exactT) + 0.5 * G_VAL * exactT;
+
+      const curveDiscrete = [{x: originPt.x, y: originPt.y}];
+      const curveNaive = [{x: originPt.x, y: originPt.y}];
+      let px1 = 0, py1 = 0, vx1 = v0x, vy1 = v0y_discrete;
+      let px2 = 0, py2 = 0, vx2 = v0x, vy2 = v0y_cont;
+
+      for (let i = 0; i < N; i++) {
+        vy1 -= G_VAL * DT_FIXED; px1 += vx1 * DT_FIXED; py1 += vy1 * DT_FIXED;
+        curveDiscrete.push({ x: originPt.x + px1 * PX_PER_M, y: originPt.y - py1 * PX_PER_M });
+
+        vy2 -= G_VAL * DT_FIXED; px2 += vx2 * DT_FIXED; py2 += vy2 * DT_FIXED;
+        curveNaive.push({ x: originPt.x + px2 * PX_PER_M, y: originPt.y - py2 * PX_PER_M });
+      }
+
+      shotState = {
+        step: 0, N, hitTarget, curveDiscrete, curveNaive,
+        driftM: (0.5 * G_VAL * DT_FIXED * exactT).toFixed(3)
+      };
+    }
+
+    function renderPhysSim() {
+      if (physSimActive) {
+        simTime += DT_FIXED;
+        physCtx.fillStyle = '#f8fafc';
+        physCtx.fillRect(0, 0, physCanvas.width, physCanvas.height);
+
+        physCtx.fillStyle = '#cbd5e1';
+        physCtx.fillRect(0, 255, physCanvas.width, 30);
+        physCtx.fillStyle = '#94a3b8';
+        physCtx.fillRect(295, 170, 22, 85);
+
+        const nowTarget = targetPosAt(simTime);
+        physCtx.strokeStyle = '#64748b';
+        physCtx.lineWidth = 2;
+        physCtx.beginPath(); physCtx.arc(nowTarget.x, nowTarget.y, 14, 0, Math.PI * 2); physCtx.stroke();
+        physCtx.fillStyle = '#334155';
+        physCtx.font = '11px Segoe UI';
+        physCtx.fillText('Blanco D(t)', nowTarget.x - 30, nowTarget.y + 28);
+
+        physCtx.fillStyle = '#0f2942';
+        physCtx.beginPath(); physCtx.arc(originPt.x, originPt.y, 9, 0, Math.PI * 2); physCtx.fill();
+        physCtx.fillText('Origen', originPt.x - 18, originPt.y + 20);
+
+        if (shotState) {
+          physCtx.setLineDash([5, 5]);
+          physCtx.strokeStyle = '#dc2626';
+          physCtx.lineWidth = 2;
+          physCtx.beginPath();
+          shotState.curveNaive.forEach((p, i) => i === 0 ? physCtx.moveTo(p.x, p.y) : physCtx.lineTo(p.x, p.y));
+          physCtx.stroke();
+
+          physCtx.setLineDash([]);
+          physCtx.strokeStyle = '#1d4ed8';
+          physCtx.lineWidth = 2.5;
+          physCtx.beginPath();
+          shotState.curveDiscrete.forEach((p, i) => i === 0 ? physCtx.moveTo(p.x, p.y) : physCtx.lineTo(p.x, p.y));
+          physCtx.stroke();
+
+          physCtx.strokeStyle = '#047857';
+          physCtx.beginPath(); physCtx.arc(shotState.hitTarget.x, shotState.hitTarget.y, 12, 0, Math.PI * 2); physCtx.stroke();
+          physCtx.fillStyle = '#047857';
+          physCtx.fillText('Impacto D(t0+T)', shotState.hitTarget.x - 42, shotState.hitTarget.y - 16);
+
+          if (shotState.step < shotState.N) shotState.step += 1;
+          const curP = shotState.curveDiscrete[shotState.step];
+          physCtx.fillStyle = '#991b1b';
+          physCtx.beginPath(); physCtx.arc(curP.x, curP.y, 6, 0, Math.PI * 2); physCtx.fill();
+
+          physCtx.fillStyle = '#0f2942';
+          physCtx.font = 'bold 11.5px Consolas';
+          physCtx.fillText(`Deriva continua evitada: ${shotState.driftM} m | Error Euler Discreto: 0.000 m`, 16, 22);
+        }
+      }
+      requestAnimationFrame(renderPhysSim);
+    }
+    requestAnimationFrame(renderPhysSim);
+  </script>
+</body>
+</html>

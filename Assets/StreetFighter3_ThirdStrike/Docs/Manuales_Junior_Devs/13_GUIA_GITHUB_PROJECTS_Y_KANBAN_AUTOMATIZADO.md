@@ -1,5 +1,5 @@
 # 📊 Guía de GitHub Projects, Tablero Kanban y Tareas Atómicas
-## Street Fighter III: 3rd Strike (Unity + Azure Kinect + IA Adaptativa)
+## KINECT STRIKE 2D (Unity + Azure Kinect + IA Adaptativa)
 
 Esta guía explica cómo configurar el **Tablero Kanban en GitHub Projects**, cómo estructurar las tareas atómicas por desarrollador (**Marco, Sebas, Kevin**) y cómo automatizar los estados (**Todo $\rightarrow$ In Progress $\rightarrow$ Review / Lab Tuesday $\rightarrow$ Done**) para que el profesor vea un flujo de trabajo profesional de nivel de la industria.
 

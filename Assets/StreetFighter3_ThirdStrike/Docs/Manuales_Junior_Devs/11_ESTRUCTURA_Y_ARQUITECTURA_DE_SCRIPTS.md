@@ -1,5 +1,5 @@
 # 📁 Guía 11: Estructura y Arquitectura de Scripts
-## Organización Modular de Código C# para Street Fighter III en Unity
+## Organización Modular de Código C# para KINECT STRIKE 2D en Unity
 
 Cuando un juego tiene **20 luchadores distintos**, decenas de escenarios, audio dinámico, interfaz de combate y control por movimiento corporal (**Kinect**), dejar los scripts desordenados en una sola carpeta crea caos y dependencias circulares.
 

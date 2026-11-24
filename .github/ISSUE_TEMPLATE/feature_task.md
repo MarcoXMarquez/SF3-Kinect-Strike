@@ -1,6 +1,6 @@
 ---
 name: "📌 Tarea de Sprint (Feature / Subtask)"
-about: "Plantilla atómica de tarea para Sprint de Street Fighter III Unity + Kinect"
+about: "Plantilla atómica de tarea para Sprint de KINECT STRIKE 2D Unity + Kinect"
 title: "[SPX-DEV] Título Atómico de la Tarea"
 labels: ["sprint-task"]
 assignees: ""

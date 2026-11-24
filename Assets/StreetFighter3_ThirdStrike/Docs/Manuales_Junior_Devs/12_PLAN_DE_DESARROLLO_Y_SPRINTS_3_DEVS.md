@@ -1,5 +1,5 @@
 # 📅 Plan de Desarrollo Maestro y Calendario de Sprints (3 Desarrolladores)
-## Proyecto: Street Fighter III: 3rd Strike (Unity + Kinect)
+## Proyecto: KINECT STRIKE 2D (Unity + Kinect)
 **Fecha de Inicio:** 5 de Septiembre de 2026  
 **Fecha de Entrega Final:** 1 de Diciembre de 2026 (~12 Semanas)  
 **Alcance de Personajes:** Ryu, Ken, Chun-Li + 2 Escenarios (Japón / China)

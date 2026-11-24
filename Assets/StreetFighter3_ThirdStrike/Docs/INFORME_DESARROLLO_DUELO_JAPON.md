@@ -14,7 +14,7 @@ bloqueo, cuatro ataques basicos, deteccion de impactos, vida y resultado de rond
 
 Este informe describe esta ampliacion. No certifica por si solo la aprobacion
 de las tareas anteriores del sprint ni una implementacion completa de las reglas
-originales de Street Fighter III. Es un prototipo jugable de combate local.
+originales de KINECT STRIKE 2D. Es un prototipo jugable de combate local.
 
 ## 2. Revision y conservacion del escenario
 

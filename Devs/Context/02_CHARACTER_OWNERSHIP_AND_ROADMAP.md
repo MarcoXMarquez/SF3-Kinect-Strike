@@ -1,5 +1,5 @@
 # 👥 Contexto de Asignación de Personajes y Calendario de Sprints
-## Street Fighter III: 3rd Strike (Unity + Azure Kinect + IA Adaptativa)
+## KINECT STRIKE 2D (Unity + Azure Kinect + IA Adaptativa)
 
 Este documento define la propiedad de cada personaje y el calendario de desarrollo para el equipo de 3 desarrolladores.
 

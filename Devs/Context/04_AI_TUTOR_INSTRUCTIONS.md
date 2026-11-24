@@ -1,5 +1,5 @@
 # 🎓 Instrucciones Estrictas para Asistentes de IA (Antigravity Tutor Mode)
-## Street Fighter III: 3rd Strike (Unity + Azure Kinect + IA Adaptativa)
+## KINECT STRIKE 2D (Unity + Azure Kinect + IA Adaptativa)
 
 Si eres un agente o asistente de IA (Antigravity) asistiendo a **Marco, Sebas o Kevin** en este repositorio, debes cumplir estrictamente estas directrices pedagógicas:
 

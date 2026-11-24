@@ -1,5 +1,5 @@
 # Guía de Configuración e Integración en Unity
-## Street Fighter III: 3rd Strike - Complete Asset Pack
+## KINECT STRIKE 2D - Complete Asset Pack
 
 Este paquete ha sido estructurado y organizado semánticamente para su importación inmediata en **Unity (2021.3 LTS, 2022.3 LTS, Unity 6 o superior)**.
 

@@ -1,4 +1,4 @@
-# 🥋 Street Fighter III: 3rd Strike - Manual del Desarrollador Junior
+# 🥋 KINECT STRIKE 2D - Manual del Desarrollador Junior
 ## Proyecto Arcade Interactivo con Control por Movimiento (Kinect)
 
 ¡Bienvenido al equipo de desarrollo! Este conjunto de manuales ha sido diseñado específicamente para que cualquier programador del equipo (incluso si nunca antes has abierto Unity o creado una animación) pueda **configurar, montar y dejar el juego 100% listo visual y mecánicamente**.
@@ -6,7 +6,7 @@
 ---
 
 ### 🎯 La Visión del Proyecto
-Estamos construyendo una versión de **Street Fighter III: 3rd Strike en Unity** que será jugada **con el cuerpo humano mediante un sensor Kinect**, en lugar de usar un mando tradicional.
+Estamos construyendo una versión de **KINECT STRIKE 2D en Unity** que será jugada **con el cuerpo humano mediante un sensor Kinect**, en lugar de usar un mando tradicional.
 * Cuando el jugador lance un puñetazo al aire frente a la cámara $\rightarrow$ El personaje en pantalla debe ejecutar el golpe de inmediato.
 * Cuando el jugador haga el gesto de dos manos al frente $\rightarrow$ Se disparará un **Hadouken**.
 * Cuando alce el puño al cielo $\rightarrow$ Saldrá un **Shoryuken**.
@@ -89,6 +89,6 @@ Cada archivo en esta carpeta está enfocado en **una sola tarea específica** co
 ### 💡 Reglas de Oro del Proyecto
 1. **Nunca escales los sprites en el Transform:** Siempre usa `Pixels Per Unit: 100` y mantén el scale en `(1, 1, 1)`.
 2. **Siempre pivote abajo (`Bottom` / `BottomCenter`):** Los pies del luchador son el ancla al suelo. El lienzo original unificado de CPS-3 conserva los saltos y trayectorias reales sin necesidad de offsets manuales.
-3. **Animaciones a 14 FPS:** No uses los 60 FPS por defecto de Unity; Street Fighter III fue dibujado artesanalmente a 14 fotogramas por segundo.
+3. **Animaciones a 14 FPS:** No uses los 60 FPS por defecto de Unity; KINECT STRIKE 2D fue dibujado artesanalmente a 14 fotogramas por segundo.
 4. **Cero tiempo de transición en ataques (`Transition Duration = 0`):** En un juego de peleas, los ataques deben salir en el fotograma 1.
 5. **Estructura en 7 Categorías:** Mantén la organización limpia (`01_Movement` a `07_Secondary_Extras`) con nombres completos y descriptivos.

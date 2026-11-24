@@ -1,6 +1,6 @@
 """
 Generador del artículo científico en formato IEEE para Microsoft Word (.docx).
-Proyecto: KINECT STRIKE (Street Fighter III: 3rd Strike en Unity + Azure Kinect).
+Proyecto: KINECT STRIKE (KINECT STRIKE 2D en Unity + Azure Kinect).
 Temas centrales:
   1. Patrullaje autónomo por puntos de ruta y FSM reactiva de sigilo.
   2. Física predictiva balística con integración de Euler semi-implícita y derivación de deriva discreta.
@@ -476,7 +476,7 @@ def build():
     # ---------------- 4. RESUMEN Y TÉRMINOS DEL ÍNDICE (TNR 9 pt) ----------------
     abstract = (
         "Este artículo presenta el diseño e integración de tres subsistemas interactivos en un videojuego de lucha "
-        "bidimensional inspirado en Street Fighter III: 3rd Strike y desarrollado en Unity. El primero es un sistema de "
+        "bidimensional inspirado en KINECT STRIKE 2D y desarrollado en Unity. El primero es un sistema de "
         "patrullaje autónomo basado en puntos de ruta, que combina recorridos cíclicos y de ida y vuelta con una máquina "
         "de estados finitos que conmuta entre patrulla, espera, persecución y captura. El segundo es un motor de física "
         "predictiva para proyectiles que reproduce el integrador de Euler semi-implícito del motor físico, resuelve la "
@@ -516,7 +516,7 @@ def build():
               "cualquier trayectoria predicha por la interfaz coincida rigurosamente con la dinámica calculada por el motor.")
     para(doc, "El presente trabajo documenta la integración formal, en un único proyecto desarrollado sobre Unity "
               "{cite:unity}, de tres subsistemas interactivos concebidos para un videojuego de lucha bidimensional inspirado "
-              "en *Street Fighter III: 3rd Strike*. Las contribuciones principales son: 1) un sistema de navegación por puntos "
+              "en *KINECT STRIKE 2D*. Las contribuciones principales son: 1) un sistema de navegación por puntos "
               "de ruta con máquina de estados finitos (FSM, por sus siglas en inglés) que implementa patrullaje perimetral y "
               "persecución reactiva de intercepción; 2) un motor de física predictiva discreta que modela la parábola bajo "
               "el integrador de Euler semi-implícito y resuelve la velocidad inicial para blancos móviles con escudos "

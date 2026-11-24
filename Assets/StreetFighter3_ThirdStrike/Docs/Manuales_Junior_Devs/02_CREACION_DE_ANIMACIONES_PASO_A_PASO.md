@@ -69,7 +69,7 @@ Las animaciones continuas de reposo (`idle_stance`), caminar (`walk_forward`/`wa
 
 ---
 
-### 📖 Glosario de Nombres y Categorías de Street Fighter III
+### 📖 Glosario de Nombres y Categorías de KINECT STRIKE 2D
 Todos los personajes están organizados bajo un estándar claro de 7 categorías con nombres completos en inglés técnico:
 
 #### 1. `01_Movement` (Movilidad y Locomoción)

@@ -1,5 +1,5 @@
 # 🌳 Guía de Git Flow, Ramas y Sincronización del Equipo (3 Desarrolladores)
-## Street Fighter III: 3rd Strike (Unity + Azure Kinect + IA Adaptativa)
+## KINECT STRIKE 2D (Unity + Azure Kinect + IA Adaptativa)
 
 Esta guía explica el flujo exacto de ramas en Git para que **Marco, Sebas y Kevin** puedan trabajar simultáneamente sin generar conflictos de fusión (*Merge Conflicts*) ni romper las escenas de Unity.
 

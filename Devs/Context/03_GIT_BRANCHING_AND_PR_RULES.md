@@ -1,5 +1,5 @@
 # 🌿 Contexto de Flujo Git y Reglas de Pull Requests
-## Street Fighter III: 3rd Strike (Unity + Azure Kinect + IA Adaptativa)
+## KINECT STRIKE 2D (Unity + Azure Kinect + IA Adaptativa)
 
 Reglas estrictas de control de versiones para evitar conflictos de fusión (*Merge Conflicts*) en Unity.
 
