@@ -22,6 +22,7 @@ namespace StreetFighter3.Editor
         private const string TombDuelPath = "Assets/StreetFighter3_ThirdStrike/Scenes/Sandbox_Tomb.unity";
         private const string WaypointScenePath = "Assets/StreetFighter3_ThirdStrike/Scenes/minijuegowaypoint.unity";
         private const string NeonSiegeScenePath = "Assets/StreetFighter3_ThirdStrike/Minigames/NeonSiege/NeonSiege.unity";
+        private const string FlockingScenePath = "Assets/StreetFighter3_ThirdStrike/Scenes/FlockingMinigame.unity";
 
         static SF3MainMenuBuilder()
         {
@@ -154,10 +155,11 @@ namespace StreetFighter3.Editor
             StretchFull(minigamesPanel.GetComponent<RectTransform>());
             minigamesPanel.SetActive(false);
 
-            Button btnMinigameWaypoint = CreateMenuButton("Btn_MinigameWaypoint", minigamesPanel.transform, "1. SIGILO & WAYPOINTS (Rinnegan)", retroFont, new Vector2(0f, 105f));
-            Button btnMinigameNeonSiege = CreateMenuButton("Btn_MinigameNeonSiege", minigamesPanel.transform, "2. NEON SIEGE (Balística 2D)", retroFont, new Vector2(0f, 35f));
-            Button btnMinigameLoading = CreateMenuButton("Btn_MinigameLoading", minigamesPanel.transform, "3. AVATAR DE CARGA DBZ", retroFont, new Vector2(0f, -35f));
-            Button btnBackMinigames = CreateMenuButton("Btn_VolverMinigames", minigamesPanel.transform, "VOLVER (Atrás)", retroFont, new Vector2(0f, -105f));
+            Button btnMinigameWaypoint = CreateMenuButton("Btn_MinigameWaypoint", minigamesPanel.transform, "1. SIGILO & WAYPOINTS (Rinnegan)", retroFont, new Vector2(0f, 132f));
+            Button btnMinigameNeonSiege = CreateMenuButton("Btn_MinigameNeonSiege", minigamesPanel.transform, "2. NEON SIEGE (Balística 2D)", retroFont, new Vector2(0f, 66f));
+            Button btnMinigameLoading = CreateMenuButton("Btn_MinigameLoading", minigamesPanel.transform, "3. AVATAR DE CARGA DBZ", retroFont, new Vector2(0f, 0f));
+            Button btnMinigameFlocking = CreateMenuButton("Btn_MinigameFlocking", minigamesPanel.transform, "4. FLOCKING (Parry Swarm + AR)", retroFont, new Vector2(0f, -66f));
+            Button btnBackMinigames = CreateMenuButton("Btn_VolverMinigames", minigamesPanel.transform, "VOLVER (Atrás)", retroFont, new Vector2(0f, -132f));
 
             // Cursor Indicador (>>)
             GameObject cursorObj = CreateUIElement("Cursor_Indicator", menuContainerObj.transform);
@@ -349,6 +351,7 @@ namespace StreetFighter3.Editor
             AssignField(menuCtrl, "minigameWaypointButton", btnMinigameWaypoint);
             AssignField(menuCtrl, "minigameNeonSiegeButton", btnMinigameNeonSiege);
             AssignField(menuCtrl, "minigameLoadingButton", btnMinigameLoading);
+            AssignField(menuCtrl, "minigameFlockingButton", btnMinigameFlocking);
             AssignField(menuCtrl, "backMinigamesButton", btnBackMinigames);
 
             AssignField(menuCtrl, "duelSceneName", "Sandbox_Sebas");
@@ -357,6 +360,7 @@ namespace StreetFighter3.Editor
             AssignField(menuCtrl, "storyModeScene", "StoryMode_Scene");
             AssignField(menuCtrl, "waypointSceneName", "minijuegowaypoint");
             AssignField(menuCtrl, "neonSiegeSceneName", "NeonSiege");
+            AssignField(menuCtrl, "flockingSceneName", "FlockingMinigame");
 
             AssignField(menuCtrl, "bgmAudioSource", bgmSource);
             AssignField(menuCtrl, "sfxAudioSource", sfxSource);
@@ -398,7 +402,8 @@ namespace StreetFighter3.Editor
                 ChinaDuelPath,
                 TombDuelPath,
                 WaypointScenePath,
-                NeonSiegeScenePath
+                NeonSiegeScenePath,
+                FlockingScenePath
             };
 
             for (int i = 0; i < requiredScenes.Length; i++)

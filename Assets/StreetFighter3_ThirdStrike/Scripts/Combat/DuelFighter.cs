@@ -6,6 +6,8 @@ public class DuelFighter : MonoBehaviour
     public DuelFighter opponent;
     public IFighterInput inputProvider;
     public int Health { get; private set; }
+    public bool IsCurrentlyAttacking => attack >= 0;
+    public bool IsCurrentlyBlocking => guarding;
     private JapanDuel duel;
     private bool first, crouching, guarding, spentHit, finished;
     private Rigidbody2D body;
@@ -97,9 +99,26 @@ public class DuelFighter : MonoBehaviour
         }
         if (stun <= 0 && attack < 0)
         {
-            if (first)
+            if (inputProvider != null)
             {
-                // Jugador 1 (Ken): EXCLUSIVAMENTE WASD
+                // Entrada desacoplada (IA del Modo Historia para P1, o Kinect/ML para P2)
+                move = inputProvider.GetHorizontalAxis();
+                crouching = Grounded && inputProvider.IsCrouching();
+                guarding = Grounded && inputProvider.IsBlocking();
+                if (Grounded && !crouching && !guarding && inputProvider.IsJumping())
+                    body.linearVelocity = new Vector2(body.linearVelocity.x, JumpSpeed);
+
+                if (!guarding)
+                {
+                    if (inputProvider.WasLightPunchPressed()) BeginAttack(0);
+                    else if (inputProvider.WasHeavyPunchPressed()) BeginAttack(1);
+                    else if (inputProvider.WasLightKickPressed()) BeginAttack(2);
+                    else if (inputProvider.WasHeavyKickPressed()) BeginAttack(3);
+                }
+            }
+            else if (first)
+            {
+                // Jugador 1 (Ken) en Versus 2P: EXCLUSIVAMENTE WASD
                 bool right = Input.GetKey(KeyCode.D);
                 bool left = Input.GetKey(KeyCode.A);
                 move = (right ? 1 : 0) - (left ? 1 : 0);
@@ -126,49 +145,29 @@ public class DuelFighter : MonoBehaviour
             }
             else
             {
-                // Jugador 2 (Ryu): Soporte desacoplado para KinectFighterInput (ML somatosensorial) o Teclado directo
-                if (inputProvider != null)
-                {
-                    move = inputProvider.GetHorizontalAxis();
-                    crouching = Grounded && inputProvider.IsCrouching();
-                    guarding = Grounded && inputProvider.IsBlocking();
-                    if (Grounded && !crouching && !guarding && inputProvider.IsJumping())
-                        body.linearVelocity = new Vector2(body.linearVelocity.x, JumpSpeed);
+                // Fallback directo Jugador 2 (Ryu): EXCLUSIVAMENTE Flechas y Teclado Numérico
+                move = (Input.GetKey(KeyCode.RightArrow) ? 1 : 0) - (Input.GetKey(KeyCode.LeftArrow) ? 1 : 0);
+                crouching = Grounded && Input.GetKey(KeyCode.DownArrow);
+                guarding = Grounded && (Input.GetKey(KeyCode.RightShift) || Input.GetKey(KeyCode.Keypad0));
+                if (Grounded && !crouching && !guarding && Input.GetKeyDown(KeyCode.UpArrow))
+                    body.linearVelocity = new Vector2(body.linearVelocity.x, JumpSpeed);
 
-                    if (!guarding)
+                if (!guarding)
+                {
+                    for (int i = 0; i < RyuAttacks.Length; i++)
                     {
-                        if (inputProvider.WasLightPunchPressed()) BeginAttack(0);
-                        else if (inputProvider.WasHeavyPunchPressed()) BeginAttack(1);
-                        else if (inputProvider.WasLightKickPressed()) BeginAttack(2);
-                        else if (inputProvider.WasHeavyKickPressed()) BeginAttack(3);
+                        if (Input.GetKeyDown(RyuAttacks[i]) || Input.GetKeyDown(RyuAlternates[i]))
+                        {
+                            BeginAttack(i);
+                            break;
+                        }
                     }
-                }
-                else
-                {
-                    // Fallback directo: EXCLUSIVAMENTE Flechas y Teclado Numérico
-                    move = (Input.GetKey(KeyCode.RightArrow) ? 1 : 0) - (Input.GetKey(KeyCode.LeftArrow) ? 1 : 0);
-                    crouching = Grounded && Input.GetKey(KeyCode.DownArrow);
-                    guarding = Grounded && (Input.GetKey(KeyCode.RightShift) || Input.GetKey(KeyCode.Keypad0));
-                    if (Grounded && !crouching && !guarding && Input.GetKeyDown(KeyCode.UpArrow))
-                        body.linearVelocity = new Vector2(body.linearVelocity.x, JumpSpeed);
-
-                    if (!guarding)
+                    if (attack < 0)
                     {
-                        for (int i = 0; i < RyuAttacks.Length; i++)
-                        {
-                            if (Input.GetKeyDown(RyuAttacks[i]) || Input.GetKeyDown(RyuAlternates[i]))
-                            {
-                                BeginAttack(i);
-                                break;
-                            }
-                        }
-                        if (attack < 0)
-                        {
-                            if (Input.GetKeyDown(KeyCode.B)) BeginAttack(0);
-                            else if (Input.GetKeyDown(KeyCode.N)) BeginAttack(1);
-                            else if (Input.GetKeyDown(KeyCode.M)) BeginAttack(2);
-                            else if (Input.GetKeyDown(KeyCode.Comma)) BeginAttack(3);
-                        }
+                        if (Input.GetKeyDown(KeyCode.B)) BeginAttack(0);
+                        else if (Input.GetKeyDown(KeyCode.N)) BeginAttack(1);
+                        else if (Input.GetKeyDown(KeyCode.M)) BeginAttack(2);
+                        else if (Input.GetKeyDown(KeyCode.Comma)) BeginAttack(3);
                     }
                 }
             }

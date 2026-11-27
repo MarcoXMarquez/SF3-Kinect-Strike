@@ -1,6 +1,7 @@
 using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using StreetFighter3.Core;
 
 namespace SF3.NeonSiege
 {
@@ -152,10 +153,19 @@ namespace SF3.NeonSiege
                     else Retry();
                 }
 
-                if (state == Mode.Failed || state == Mode.Complete)
+                if (StoryCampaignProgress.IsCampaignActive && (state == Mode.Clear || state == Mode.Complete))
+                {
+                    if (Button(new Rect(450, 525, 380, 44), "CONTINUAR HISTORIA (CAP. V)", blue))
+                    {
+                        Time.timeScale = 1;
+                        StoryCampaignProgress.AdvanceToNextChapter();
+                    }
+                }
+                else if (state == Mode.Failed || state == Mode.Complete)
                 {
                     if (Button(new Rect(450, 525, 380, 40), "VOLVER AL MENÚ PRINCIPAL", blue))
                     {
+                        StoryCampaignProgress.ExitCampaign();
                         Time.timeScale = 1;
                         SceneManager.LoadScene("MainMenu_Scene");
                     }

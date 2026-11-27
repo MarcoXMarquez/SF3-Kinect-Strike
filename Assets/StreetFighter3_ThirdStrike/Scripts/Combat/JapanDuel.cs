@@ -1,9 +1,15 @@
 using UnityEngine;
+using StreetFighter3.AI;
+using StreetFighter3.Core;
+using StreetFighter3.Environment;
 
 // Self-contained two-player sandbox. Physics and overlap queries use Unity Physics2D.
 public class JapanDuel : MonoBehaviour
 {
     private DuelFighter ken, ryu;
+    private StoryEnemyAIInput storyEnemyAI;
+    private ARCameraMirrorBackground arMirrorBackground;
+    private bool roundReportedToGenetics = false;
     private float countdown;
     private float roundTimer = 99f;
     private string result;
@@ -16,7 +22,7 @@ public class JapanDuel : MonoBehaviour
     private AudioClip cursorSfx;
     private AudioClip confirmSfx;
     private int pauseSelectedIndex = 0;
-    private readonly string[] pauseOptions = { "REANUDAR", "REINICIAR RONDA", "VOLVER AL MENÚ" };
+    private readonly string[] pauseOptions = { "REANUDAR", "MODO AR ESPEJO", "REINICIAR RONDA", "VOLVER AL MENÚ" };
 
     private void Start()
     {
@@ -62,6 +68,30 @@ public class JapanDuel : MonoBehaviour
         kinectInput.SetAutoSpacing(false);
         ryu.inputProvider = kinectInput;
 
+        // IA Táctica y Adaptativa para el rival en Modo Historia (Versus 2P sigue 100% con teclado)
+        if (StoryCampaignProgress.IsCampaignActive)
+        {
+            storyEnemyAI = ken.gameObject.AddComponent<StoryEnemyAIInput>();
+            StoryAIDifficulty aiProfile = StoryAIDifficulty.Chapter1_Calibration;
+            if (StoryCampaignProgress.CurrentChapterIndex >= 5 || gameObject.scene.name.Contains("Tomb"))
+            {
+                aiProfile = StoryAIDifficulty.Chapter6_BossAdaptive;
+            }
+            else if (StoryCampaignProgress.CurrentChapterIndex >= 2 || isChinaStage)
+            {
+                aiProfile = StoryAIDifficulty.Chapter3_Tactical;
+            }
+            storyEnemyAI.Initialize(ken, ryu, aiProfile);
+            storyEnemyAI.ApplyGenome(GeneticEnemyEvolver.GetActiveGenome(aiProfile));
+            ken.inputProvider = storyEnemyAI;
+        }
+
+        // Integración de Realidad Aumentada (Modo Espejo AR con F8 o desde Menú de Pausa)
+        if (!TryGetComponent(out arMirrorBackground))
+        {
+            arMirrorBackground = gameObject.AddComponent<ARCameraMirrorBackground>();
+        }
+
         Restart();
     }
 
@@ -79,10 +109,15 @@ public class JapanDuel : MonoBehaviour
         IsPaused = false;
         Time.timeScale = 1f;
         result = null;
+        roundReportedToGenetics = false;
         countdown = 0.5f;
         roundTimer = 99f;
         ken.ResetFighter(-1.35f);
         ryu.ResetFighter(1.35f);
+        if (storyEnemyAI != null)
+        {
+            storyEnemyAI.ApplyGenome(GeneticEnemyEvolver.GetActiveGenome(storyEnemyAI.Difficulty));
+        }
     }
 
     public void TogglePause()
@@ -98,6 +133,11 @@ public class JapanDuel : MonoBehaviour
 
     public void ReturnToMainMenu()
     {
+        if (arMirrorBackground != null)
+        {
+            arMirrorBackground.SetARMode(false);
+        }
+        StoryCampaignProgress.ExitCampaign();
         Time.timeScale = 1f;
         UnityEngine.SceneManagement.SceneManager.LoadScene("MainMenu_Scene");
     }
@@ -143,15 +183,34 @@ public class JapanDuel : MonoBehaviour
                 result = ken.Health == ryu.Health ? "DRAW GAME" : (ken.Health > ryu.Health ? "KEN WINS" : "RYU WINS");
                 ken.EndRound(ken.Health > ryu.Health);
                 ryu.EndRound(ryu.Health > ken.Health);
+                ReportGeneticRoundIfNeeded();
             }
         }
         if (Input.GetKeyDown(KeyCode.Return) && !IsPaused) Restart();
+        if (result != null && StoryCampaignProgress.IsCampaignActive && Input.GetKeyDown(KeyCode.N))
+        {
+            if (arMirrorBackground != null) arMirrorBackground.SetARMode(false);
+            StoryCampaignProgress.AdvanceToNextChapter();
+            return;
+        }
         if (result == null && (ken.Health <= 0 || ryu.Health <= 0))
         {
             result = ken.Health == ryu.Health ? "DOUBLE K.O." : ken.Health > 0 ? "KEN WINS" : "RYU WINS";
             ken.EndRound(ken.Health > 0);
             ryu.EndRound(ryu.Health > 0);
+            ReportGeneticRoundIfNeeded();
         }
+    }
+
+    private void ReportGeneticRoundIfNeeded()
+    {
+        if (roundReportedToGenetics || storyEnemyAI == null || ken == null || ryu == null) return;
+        roundReportedToGenetics = true;
+
+        int damageDealtToPlayer = Mathf.Max(0, 100 - ryu.Health);
+        bool aiWon = ken.Health > ryu.Health;
+        float elapsedSeconds = Mathf.Max(0f, 99f - roundTimer);
+        GeneticEnemyEvolver.ReportRoundOutcome(damageDealtToPlayer, ken.Health, aiWon, elapsedSeconds);
     }
 
     private void ConfirmPauseOption(int index)
@@ -163,10 +222,16 @@ public class JapanDuel : MonoBehaviour
             case 0: // Reanudar
                 TogglePause();
                 break;
-            case 1: // Reiniciar Ronda
+            case 1: // Modo AR Espejo
+                if (arMirrorBackground != null)
+                {
+                    arMirrorBackground.ToggleARMode();
+                }
+                break;
+            case 2: // Reiniciar Ronda
                 Restart();
                 break;
-            case 2: // Volver al Menú
+            case 3: // Volver al Menú
                 ReturnToMainMenu();
                 break;
         }
@@ -220,16 +285,22 @@ public class JapanDuel : MonoBehaviour
                 bool isSel = (i == pauseSelectedIndex);
                 optionStyle.normal.textColor = isSel ? new Color(1f, 0.9f, 0.2f) : new Color(0.75f, 0.8f, 0.85f);
 
-                Rect optRect = new Rect(300, 180 + i * 65, 360, 48);
+                Rect optRect = new Rect(300, 172 + i * 52, 360, 44);
                 if (isSel)
                 {
                     GUI.color = new Color(0.2f, 0.25f, 0.35f, 0.75f);
                     GUI.DrawTexture(optRect, Texture2D.whiteTexture);
                 }
 
+                string labelText = pauseOptions[i];
+                if (i == 1 && arMirrorBackground != null)
+                {
+                    labelText = arMirrorBackground.IsARActive ? "MODO AR ESPEJO: ON" : "MODO AR ESPEJO: OFF";
+                }
+
                 string prefix = isSel ? ">>  " : "    ";
                 string suffix = isSel ? "  <<" : "";
-                if (GUI.Button(optRect, prefix + pauseOptions[i] + suffix, optionStyle))
+                if (GUI.Button(optRect, prefix + labelText + suffix, optionStyle))
                 {
                     pauseSelectedIndex = i;
                     ConfirmPauseOption(i);
@@ -290,7 +361,22 @@ public class JapanDuel : MonoBehaviour
             GUI.color = Color.white;
         }
         GUI.Label(new Rect(270, 80, 420, 60), result ?? (countdown > 0 ? "READY" : ""), label);
-        if (result != null && GUI.Button(new Rect(410, 145, 140, 36), "Revancha")) Restart();
+        if (result != null)
+        {
+            if (StoryCampaignProgress.IsCampaignActive)
+            {
+                if (GUI.Button(new Rect(295, 145, 150, 36), "Revancha [ENTER]")) Restart();
+                if (GUI.Button(new Rect(455, 145, 220, 36), "Siguiente Capítulo [N]"))
+                {
+                    if (arMirrorBackground != null) arMirrorBackground.SetARMode(false);
+                    StoryCampaignProgress.AdvanceToNextChapter();
+                }
+            }
+            else if (GUI.Button(new Rect(410, 145, 140, 36), "Revancha"))
+            {
+                Restart();
+            }
+        }
 
         // Banner informativo de controles en vivo
         GUI.color = new Color(0.04f, 0.05f, 0.08f, 0.85f);
@@ -303,7 +389,10 @@ public class JapanDuel : MonoBehaviour
             alignment = TextAnchor.MiddleCenter
         };
         controlHint.normal.textColor = new Color(1f, 0.92f, 0.4f);
-        GUI.Label(new Rect(80, 498, 800, 34), "KEN: [WASD] Mover | [J/K/L/O] Ataques   ||   RYU: [AZURE KINECT ML / Flechas + NumPad] Puños/Patadas/Guardia | [ESC] Pausa", controlHint);
+        string bottomHint = storyEnemyAI != null
+            ? "RIVAL: [" + storyEnemyAI.GetDifficultyLabel() + "]   ||   RYU: [KINECT / Flechas + NumPad]   ||   [F8] Espejo AR | [ESC] Pausa"
+            : "KEN: [WASD] Mover | [J/K/L/O] Ataques   ||   RYU: [KINECT / Flechas]   ||   [F8] Espejo AR | [ESC] Pausa";
+        GUI.Label(new Rect(80, 498, 800, 34), bottomHint, controlHint);
 
         GUI.matrix = old;
     }

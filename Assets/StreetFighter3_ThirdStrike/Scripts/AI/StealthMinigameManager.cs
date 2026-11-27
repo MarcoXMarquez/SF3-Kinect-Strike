@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
+using StreetFighter3.Core;
 
 namespace Minigame.Waypoints
 {
@@ -48,6 +49,15 @@ namespace Minigame.Waypoints
                 UpdateTimerDisplay();
             }
 
+            if (currentState == StealthGameState.Victory && StoryCampaignProgress.IsCampaignActive)
+            {
+                if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.N))
+                {
+                    StoryCampaignProgress.AdvanceToNextChapter();
+                    return;
+                }
+            }
+
             // Atajo de reinicio con tecla R
             if (Input.GetKeyDown(KeyCode.R))
             {
@@ -63,6 +73,7 @@ namespace Minigame.Waypoints
 
         public void ReturnToMainMenu()
         {
+            StoryCampaignProgress.ExitCampaign();
             Time.timeScale = 1f;
             SceneManager.LoadScene("MainMenu_Scene");
         }
@@ -159,7 +170,9 @@ namespace Minigame.Waypoints
 
             if (statusText != null)
             {
-                statusText.text = string.Format("¡MISIÓN COMPLETADA! TIEMPO: {0:F1}s | [R] REPETIR | [ESC] MENÚ", gameTimer);
+                statusText.text = StoryCampaignProgress.IsCampaignActive
+                    ? string.Format("¡CAPÍTULO II COMPLETADO! ({0:F1}s) | [ENTER / N] SIGUIENTE CAPÍTULO | [R] REPETIR", gameTimer)
+                    : string.Format("¡MISIÓN COMPLETADA! TIEMPO: {0:F1}s | [R] REPETIR | [ESC] MENÚ", gameTimer);
                 statusText.color = new Color(0.3f, 1f, 0.6f);
             }
         }

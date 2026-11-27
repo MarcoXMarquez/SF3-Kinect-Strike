@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using StreetFighter3.Core;
 
 namespace StreetFighter3.UI
 {
@@ -41,6 +42,7 @@ namespace StreetFighter3.UI
         [SerializeField] private Button minigameWaypointButton;
         [SerializeField] private Button minigameNeonSiegeButton;
         [SerializeField] private Button minigameLoadingButton;
+        [SerializeField] private Button minigameFlockingButton;
         [SerializeField] private Button backMinigamesButton;
 
         [Header("Audio")]
@@ -58,6 +60,7 @@ namespace StreetFighter3.UI
         [SerializeField] private string storyModeScene = "StoryMode_Scene";
         [SerializeField] private string waypointSceneName = "minijuegowaypoint";
         [SerializeField] private string neonSiegeSceneName = "NeonSiege";
+        [SerializeField] private string flockingSceneName = "FlockingMinigame";
 
         [Header("Modal Próximamente (Azure Kinect)")]
         [SerializeField] private GameObject comingSoonModalPanel;
@@ -77,7 +80,41 @@ namespace StreetFighter3.UI
         private void Start()
         {
             if (sfxAudioSource == null) sfxAudioSource = gameObject.AddComponent<AudioSource>();
+            EnsureFlockingMinigameButton();
             EnterState(MainMenuState.Root);
+        }
+
+        /// <summary>
+        /// Si la escena MainMenu_Scene aún no fue reconstruida con SF3MainMenuBuilder,
+        /// crea dinámicamente el botón del Minijuego de Flocking para que aparezca de inmediato.
+        /// </summary>
+        private void EnsureFlockingMinigameButton()
+        {
+            if (minigameFlockingButton != null || minigamesSubmenuPanel == null) return;
+
+            Button template = minigameLoadingButton != null ? minigameLoadingButton : minigameWaypointButton;
+            if (template == null) return;
+
+            GameObject clone = Instantiate(template.gameObject, minigamesSubmenuPanel.transform);
+            clone.name = "Btn_MinigameFlocking";
+            minigameFlockingButton = clone.GetComponent<Button>();
+
+            Text label = clone.GetComponentInChildren<Text>();
+            if (label != null)
+            {
+                label.text = "4. FLOCKING (Parry Swarm + AR)";
+            }
+
+            // Reacomodar verticalmente los 5 botones del submenú para evitar solapamientos
+            Button[] ordered = { minigameWaypointButton, minigameNeonSiegeButton, minigameLoadingButton, minigameFlockingButton, backMinigamesButton };
+            float[] yPositions = { 132f, 66f, 0f, -66f, -132f };
+            for (int i = 0; i < ordered.Length; i++)
+            {
+                if (ordered[i] != null && ordered[i].TryGetComponent(out RectTransform rt))
+                {
+                    rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, yPositions[i]);
+                }
+            }
         }
 
         public void EnterState(MainMenuState newState)
@@ -122,6 +159,7 @@ namespace StreetFighter3.UI
                 if (minigameWaypointButton != null) currentButtons.Add(minigameWaypointButton);
                 if (minigameNeonSiegeButton != null) currentButtons.Add(minigameNeonSiegeButton);
                 if (minigameLoadingButton != null) currentButtons.Add(minigameLoadingButton);
+                if (minigameFlockingButton != null) currentButtons.Add(minigameFlockingButton);
                 if (backMinigamesButton != null) currentButtons.Add(backMinigamesButton);
             }
 
@@ -230,8 +268,9 @@ namespace StreetFighter3.UI
             {
                 switch (selectedIndex)
                 {
-                    case 0: // Modo Historia -> Prólogo Narrativo en Pantalla Negra Ryu vs Ken
-                        Debug.Log("[MainMenu] Modo Historia seleccionado. Iniciando Prólogo Narrativo Ryu vs Ken...");
+                    case 0: // Modo Historia -> Campaña completa de 6 Capítulos + Epílogo
+                        Debug.Log("[MainMenu] Modo Historia seleccionado. Iniciando Campaña de 6 Capítulos...");
+                        StoryCampaignProgress.StartNewCampaign();
                         LaunchLoadingScreen(storyModeScene, 1.8f);
                         break;
                     case 1: // Versus (Abrir Submenú)
@@ -247,6 +286,7 @@ namespace StreetFighter3.UI
             }
             else if (currentState == MainMenuState.VersusSubmenu)
             {
+                StoryCampaignProgress.ExitCampaign();
                 if (currentButtons.Contains(versusTombButton))
                 {
                     switch (selectedIndex)
@@ -286,23 +326,31 @@ namespace StreetFighter3.UI
             }
             else if (currentState == MainMenuState.MinigamesSubmenu)
             {
-                switch (selectedIndex)
+                StoryCampaignProgress.ExitCampaign();
+                Button chosen = currentButtons[selectedIndex];
+                if (chosen == minigameWaypointButton)
                 {
-                    case 0: // Minijuego 1: Sigilo & Waypoints
-                        Debug.Log("[MainMenu] Iniciando Minijuego 1: Sigilo y Waypoints (Rinnegan)...");
-                        LaunchLoadingScreen(waypointSceneName, 2.0f);
-                        break;
-                    case 1: // Minijuego 2: Neon Siege
-                        Debug.Log("[MainMenu] Iniciando Minijuego 2: Neon Siege (Lanzamiento Balístico)...");
-                        LaunchLoadingScreen(neonSiegeSceneName, 2.0f);
-                        break;
-                    case 2: // Minijuego 3: Pantalla de carga DBZ Tenkaichi
-                        Debug.Log("[MainMenu] Iniciando Entrenamiento de Avatar DBZ Tenkaichi...");
-                        LaunchLoadingScreen(duelSceneName, 1.0f);
-                        break;
-                    case 3: // Volver
-                        EnterState(MainMenuState.Root);
-                        break;
+                    Debug.Log("[MainMenu] Iniciando Minijuego 1: Sigilo y Waypoints (Rinnegan)...");
+                    LaunchLoadingScreen(waypointSceneName, 2.0f);
+                }
+                else if (chosen == minigameNeonSiegeButton)
+                {
+                    Debug.Log("[MainMenu] Iniciando Minijuego 2: Neon Siege (Lanzamiento Balístico)...");
+                    LaunchLoadingScreen(neonSiegeSceneName, 2.0f);
+                }
+                else if (chosen == minigameLoadingButton)
+                {
+                    Debug.Log("[MainMenu] Iniciando Entrenamiento de Avatar DBZ Tenkaichi...");
+                    LaunchLoadingScreen(duelSceneName, 1.0f);
+                }
+                else if (chosen == minigameFlockingButton)
+                {
+                    Debug.Log("[MainMenu] Iniciando Minijuego 4: Tormenta de Gou-Hadou (Flocking + Espejo AR)...");
+                    LaunchLoadingScreen(flockingSceneName, 1.5f);
+                }
+                else if (chosen == backMinigamesButton)
+                {
+                    EnterState(MainMenuState.Root);
                 }
             }
         }
