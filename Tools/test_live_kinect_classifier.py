@@ -477,6 +477,12 @@ def main():
                 is_cal = shared_state["is_calibrating"]
                 conf_act = "idle" if is_cal else shared_state["confirmed_action"]
                 ir_sev = snap.env_audit.severity if snap.env_audit is not None else "OK"
+                has_joints = bool(snap.has_body and snap.joints_xyz_m is not None)
+                pelvis_x = float(round(snap.joints_xyz_m[0, 0], 4)) if has_joints else 0.0
+                pelvis_y = float(round(snap.joints_xyz_m[0, 1], 4)) if has_joints else 0.0
+                chest_x = float(round(snap.joints_xyz_m[2, 0], 4)) if has_joints else 0.0
+                torso_lean_x = float(round(chest_x - pelvis_x, 4)) if has_joints else 0.0
+
                 payload = {
                     "action": conf_act,
                     "action_id": 0 if is_cal else int(ACTION_NAME_TO_ID.get(conf_act, 0)),
@@ -486,8 +492,11 @@ def main():
                     "hold_duration": 0.0,
                     "is_holding_active": bool(conf_act != "idle" and not is_cal),
                     "z_distance": float(round(snap.joints_xyz_m[0, 2], 2))
-                    if (snap.has_body and snap.joints_xyz_m is not None)
+                    if has_joints
                     else 0.0,
+                    "pelvis_x": pelvis_x,
+                    "pelvis_y": pelvis_y,
+                    "torso_lean_x": torso_lean_x,
                     "trigger_id": int(shared_state["trigger_id"]),
                     "seq": int(snap.seq),
                     "tracker_ms": float(round(snap.tracker_inference_ms, 2)),

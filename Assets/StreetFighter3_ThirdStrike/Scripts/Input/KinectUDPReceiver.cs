@@ -20,6 +20,11 @@ public struct KinectGesturePacket
     public bool is_holding_active;
     public float z_distance;
 
+    // Telemetría cinemática 3D para locomoción lateral (paso/inclinación) y salto
+    public float pelvis_x;
+    public float pelvis_y;
+    public float torso_lean_x;
+
     // Campos opcionales de telemetría de optimización y disparo único (retrocompatibles)
     public int trigger_id;
     public int seq;
@@ -46,6 +51,9 @@ public class KinectUDPReceiver : MonoBehaviour
     [SerializeField] private float latestConfidence = 1.0f;
     [SerializeField] private bool bodyDetected = false;
     [SerializeField] private float playerDistanceZ = 0f;
+    [SerializeField] private float playerPelvisX = 0f;
+    [SerializeField] private float playerPelvisY = 0f;
+    [SerializeField] private float playerTorsoLeanX = 0f;
     [SerializeField] private float currentHoldDuration = 0f;
     [SerializeField] private bool isHoldingActive = false;
     [SerializeField] private int totalPacketsReceived = 0;
@@ -65,6 +73,9 @@ public class KinectUDPReceiver : MonoBehaviour
     public float CurrentConfidence => latestPacket.confidence;
     public bool HasBody => latestPacket.has_body;
     public float ZDistance => latestPacket.z_distance;
+    public float PelvisX => latestPacket.pelvis_x;
+    public float PelvisY => latestPacket.pelvis_y;
+    public float TorsoLeanX => latestPacket.torso_lean_x;
     public float HoldDuration => latestPacket.hold_duration;
     public bool IsHoldingActive => latestPacket.is_holding_active;
     public double Timestamp => latestPacket.timestamp;
@@ -137,6 +148,9 @@ public class KinectUDPReceiver : MonoBehaviour
                     latestConfidence = pkt.confidence;
                     bodyDetected = pkt.has_body;
                     playerDistanceZ = pkt.z_distance;
+                    playerPelvisX = pkt.pelvis_x;
+                    playerPelvisY = pkt.pelvis_y;
+                    playerTorsoLeanX = pkt.torso_lean_x;
                     currentHoldDuration = pkt.hold_duration;
                     isHoldingActive = pkt.is_holding_active;
                     latestTrackerMs = pkt.tracker_ms;

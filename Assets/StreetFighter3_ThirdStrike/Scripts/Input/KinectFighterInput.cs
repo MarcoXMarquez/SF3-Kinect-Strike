@@ -1,8 +1,16 @@
 using UnityEngine;
 
+public enum KinectLocomotionMode
+{
+    LateralStep,
+    TorsoLean,
+    Disabled
+}
+
 /// <summary>
 /// Adaptador de entrada Somatosensorial (Kinect + Machine Learning) para las 7 poses definidas:
 /// idle, punch_left, punch_right, kick_left, kick_right, crouch, block.
+/// + Locomoción cinemática 3D en tiempo real (Paso Lateral / Inclinación de Torso + Salto por elevación de pelvis).
 /// Modo Disparo Único (SIN bucle continuo):
 /// - Cada pose de ataque (puño/patada) reproduce su animación EXACTAMENTE UNA VEZ al adoptarla.
 /// - Para volver a golpear, el jugador regresa a guardia (idle) o cambia a otra pose distinta.
@@ -19,6 +27,22 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
 
     [Tooltip("Breve estabilización inicial al entrar al campo del Kinect (default: 0.4s).")]
     [SerializeField] private float bodyWarmupGracePeriod = 0.4f;
+
+    [Header("Locomoción Somatosensorial (Caminar + Saltar)")]
+    [Tooltip("Modo de movimiento lateral con Kinect: Paso Lateral, Inclinación de Torso o Desactivado. Alternar con [F4].")]
+    [SerializeField] private KinectLocomotionMode locomotionMode = KinectLocomotionMode.LateralStep;
+    [Tooltip("Invierte el eje X del sensor para que tu derecha física coincida con la derecha en pantalla (efecto espejo). Alternar con [F5].")]
+    [SerializeField] private bool invertHorizontalAxis = true;
+    [Tooltip("Zona muerta lateral desde el centro calibrado en metros (default: 0.16m = 16cm).")]
+    [SerializeField] private float lateralDeadzoneMeters = 0.16f;
+    [Tooltip("Zona muerta de inclinación del pecho respecto a la pelvis en metros (default: 0.09m).")]
+    [SerializeField] private float torsoLeanDeadzoneMeters = 0.09f;
+    [Tooltip("Permite saltar elevando la pelvis respecto a tu altura base calibrada.")]
+    [SerializeField] private bool enableKinectJump = true;
+    [Tooltip("Elevación mínima de pelvis sobre la altura base para disparar salto (metros, eje -Y de Azure Kinect).")]
+    [SerializeField] private float jumpElevationThresholdMeters = 0.14f;
+    [SerializeField] private float jumpCooldownSeconds = 0.55f;
+    [SerializeField] private float crouchJumpSuppressionSeconds = 0.45f;
 
     [Header("Auto-Spacing Asistido (Opcional con F2)")]
     [Tooltip("Desactivado por defecto para que Ryu no camine solo al iniciar la pelea. Activar con [F2].")]
@@ -37,9 +61,22 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
     [SerializeField] private bool attackConsumedForCurrentPose = false;
     [SerializeField] private float bodyWarmupTimer = 0f;
     [SerializeField] private bool isCalibratingBody = true;
+    [SerializeField] private float calibratedBaseX = 0f;
+    [SerializeField] private float calibratedBaseY = 0f;
+    [SerializeField] private float currentMoveAxis = 0f;
 
     private string previousDetectedPose = "idle";
     private int lastConsumedTriggerId = -1;
+
+    // Estado interno de calibración de centro y detección de salto
+    private float warmupSumX = 0f;
+    private float warmupSumY = 0f;
+    private int warmupSamples = 0;
+    private bool hasCalibratedBase = false;
+    private bool pendingKinectJump = false;
+    private bool wasAboveJumpThreshold = false;
+    private float lastKinectJumpTime = -999f;
+    private float lastCrouchTime = -999f;
 
     // Caché de teclas de teclado (Fallback híbrido P2 / Ryu)
     private readonly KeyCode[] ryuLightPunchKeys = { KeyCode.Keypad1, KeyCode.Alpha7, KeyCode.B, KeyCode.J };
@@ -101,8 +138,32 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
     {
         if (Input.GetKeyDown(KeyCode.F1)) showHUD = !showHUD;
         if (Input.GetKeyDown(KeyCode.F2)) autoSpacingEnabled = !autoSpacingEnabled;
+        if (Input.GetKeyDown(KeyCode.F3)) RecalibrateLocomotionCenter();
+        if (Input.GetKeyDown(KeyCode.F4)) CycleLocomotionMode();
+        if (Input.GetKeyDown(KeyCode.F5)) invertHorizontalAxis = !invertHorizontalAxis;
 
         UpdateSingleShotPoseTracking();
+        UpdateKinectLocomotionAndJump();
+    }
+
+    public void RecalibrateLocomotionCenter()
+    {
+        if (receiver == null || !receiver.IsConnected || !receiver.HasBody) return;
+        calibratedBaseX = receiver.PelvisX;
+        calibratedBaseY = receiver.PelvisY;
+        hasCalibratedBase = true;
+        wasAboveJumpThreshold = false;
+        pendingKinectJump = false;
+        Debug.Log($"[KinectFighterInput] Centro recalibrado -> baseX={calibratedBaseX:F3}m, baseY={calibratedBaseY:F3}m");
+    }
+
+    private void CycleLocomotionMode()
+    {
+        locomotionMode = locomotionMode == KinectLocomotionMode.LateralStep
+            ? KinectLocomotionMode.TorsoLean
+            : locomotionMode == KinectLocomotionMode.TorsoLean
+                ? KinectLocomotionMode.Disabled
+                : KinectLocomotionMode.LateralStep;
     }
 
     private static bool IsAttackPose(string action)
@@ -134,6 +195,13 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
         {
             bodyWarmupTimer = 0f;
             isCalibratingBody = true;
+            warmupSumX = 0f;
+            warmupSumY = 0f;
+            warmupSamples = 0;
+            hasCalibratedBase = false;
+            currentMoveAxis = 0f;
+            pendingKinectJump = false;
+            wasAboveJumpThreshold = false;
             currentPose = "idle";
             previousDetectedPose = "idle";
             pendingAttackPose = "";
@@ -144,6 +212,12 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
         if (bodyWarmupTimer < bodyWarmupGracePeriod)
         {
             bodyWarmupTimer += Time.deltaTime;
+            warmupSumX += receiver.PelvisX;
+            warmupSumY += receiver.PelvisY;
+            warmupSamples++;
+            calibratedBaseX = warmupSumX / warmupSamples;
+            calibratedBaseY = warmupSumY / warmupSamples;
+            hasCalibratedBase = true;
             isCalibratingBody = true;
             currentPose = "idle";
             previousDetectedPose = "idle";
@@ -188,6 +262,77 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
         previousDetectedPose = detectedAction;
     }
 
+    private void UpdateKinectLocomotionAndJump()
+    {
+        if (receiver == null || !receiver.IsConnected || !receiver.HasBody || isCalibratingBody)
+        {
+            currentMoveAxis = 0f;
+            pendingKinectJump = false;
+            return;
+        }
+
+        if (!hasCalibratedBase)
+        {
+            calibratedBaseX = receiver.PelvisX;
+            calibratedBaseY = receiver.PelvisY;
+            hasCalibratedBase = true;
+        }
+
+        if (currentPose == "crouch")
+        {
+            lastCrouchTime = Time.time;
+        }
+
+        // 1. Movimiento horizontal (bloqueado durante ataques, bloqueo o agachado para evitar desplazamientos involuntarios)
+        if (locomotionMode == KinectLocomotionMode.Disabled ||
+            currentPose == "crouch" ||
+            currentPose == "block" ||
+            IsAttackPose(currentPose))
+        {
+            currentMoveAxis = 0f;
+        }
+        else if (locomotionMode == KinectLocomotionMode.LateralStep)
+        {
+            float dx = receiver.PelvisX - calibratedBaseX;
+            if (invertHorizontalAxis) dx = -dx;
+
+            if (dx > lateralDeadzoneMeters) currentMoveAxis = 1f;
+            else if (dx < -lateralDeadzoneMeters) currentMoveAxis = -1f;
+            else currentMoveAxis = 0f;
+        }
+        else if (locomotionMode == KinectLocomotionMode.TorsoLean)
+        {
+            float lean = receiver.TorsoLeanX;
+            if (invertHorizontalAxis) lean = -lean;
+
+            if (lean > torsoLeanDeadzoneMeters) currentMoveAxis = 1f;
+            else if (lean < -torsoLeanDeadzoneMeters) currentMoveAxis = -1f;
+            else currentMoveAxis = 0f;
+        }
+
+        // 2. Detección de salto (en Azure Kinect, subir disminuye Y -> elevación = baseY - pelvisY)
+        if (enableKinectJump)
+        {
+            float elevationUp = calibratedBaseY - receiver.PelvisY;
+            bool aboveThreshold = elevationUp >= jumpElevationThresholdMeters;
+            bool crouchCooldownActive = (Time.time - lastCrouchTime) < crouchJumpSuppressionSeconds;
+            bool jumpCooldownReady = (Time.time - lastKinectJumpTime) >= jumpCooldownSeconds;
+
+            if (aboveThreshold && !wasAboveJumpThreshold && !crouchCooldownActive && jumpCooldownReady && currentPose != "crouch")
+            {
+                pendingKinectJump = true;
+                lastKinectJumpTime = Time.time;
+            }
+
+            wasAboveJumpThreshold = aboveThreshold;
+        }
+        else
+        {
+            pendingKinectJump = false;
+            wasAboveJumpThreshold = false;
+        }
+    }
+
     private bool ConsumeSingleAttackIfMatching(string expectedPose)
     {
         if (!isCalibratingBody && !attackConsumedForCurrentPose && pendingAttackPose == expectedPose)
@@ -227,6 +372,11 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
             return (kbdRight ? 1f : 0f) - (kbdLeft ? 1f : 0f);
         }
 
+        if (!isCalibratingBody && locomotionMode != KinectLocomotionMode.Disabled && Mathf.Abs(currentMoveAxis) > 0.01f)
+        {
+            return currentMoveAxis;
+        }
+
         if (autoSpacingEnabled && !isCalibratingBody && opponent != null)
         {
             if (IsCrouching() || IsBlocking())
@@ -260,8 +410,14 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
 
     public bool IsJumping()
     {
-        // Salto solo por teclado (no forma parte de las 7 poses definidas del clasificador)
-        return Input.GetKeyDown(KeyCode.UpArrow);
+        bool kbdJump = Input.GetKeyDown(KeyCode.UpArrow);
+        bool kinectJump = false;
+        if (!isCalibratingBody && pendingKinectJump)
+        {
+            kinectJump = true;
+            pendingKinectJump = false;
+        }
+        return kbdJump || kinectJump;
     }
 
     public bool IsBlocking()
@@ -345,7 +501,7 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
         float confidence = receiver != null ? receiver.CurrentConfidence : 0f;
         float distZ = receiver != null ? receiver.ZDistance : 0f;
 
-        Rect hudRect = new Rect(650, 72, 290, 120);
+        Rect hudRect = new Rect(640, 72, 305, 136);
         GUI.color = new Color(0.04f, 0.05f, 0.08f, 0.90f);
         GUI.DrawTexture(hudRect, Texture2D.whiteTexture);
 
@@ -403,14 +559,25 @@ public class KinectFighterInput : MonoBehaviour, IFighterInput
         holdStyle.normal.textColor = currentPose != "idle" ? new Color(0.2f, 1f, 0.5f) : new Color(0.7f, 0.8f, 0.9f);
         GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 48, 275, 16), modeDetail, holdStyle);
 
-        string spacingLine = autoSpacingEnabled ? "Auto-Spacing: ON [F2]" : "Auto-Spacing: OFF [F2]";
+        string modeName = locomotionMode == KinectLocomotionMode.LateralStep
+            ? "Paso Lateral"
+            : locomotionMode == KinectLocomotionMode.TorsoLean
+                ? "Inclinación"
+                : "OFF";
+        string dirBadge = currentMoveAxis < -0.1f ? "<< IZQ" : currentMoveAxis > 0.1f ? "DER >>" : "CENTRO";
+        string moveLine = $"Mov [F4]: {modeName} ({dirBadge}) | Salto: {(enableKinectJump ? "ON" : "OFF")}";
         GUIStyle spacingStyle = new GUIStyle(bodyStyle);
-        spacingStyle.normal.textColor = autoSpacingEnabled ? new Color(0.4f, 0.85f, 1f) : new Color(0.7f, 0.7f, 0.7f);
-        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 70, 275, 16), spacingLine + " | Flechas: Mover", spacingStyle);
+        spacingStyle.normal.textColor = locomotionMode != KinectLocomotionMode.Disabled ? new Color(0.4f, 0.9f, 1f) : new Color(0.7f, 0.7f, 0.7f);
+        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 68, 290, 16), moveLine, spacingStyle);
+
+        string autoLine = $"Auto-Walk [F2]: {(autoSpacingEnabled ? "ON" : "OFF")} | EspejoX [F5]: {(invertHorizontalAxis ? "ON" : "OFF")}";
+        GUIStyle subStyle = new GUIStyle(bodyStyle) { fontSize = 9 };
+        subStyle.normal.textColor = new Color(0.75f, 0.8f, 0.9f);
+        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 88, 290, 15), autoLine, subStyle);
 
         GUIStyle footerStyle = new GUIStyle(bodyStyle) { fontSize = 8 };
         footerStyle.normal.textColor = new Color(0.6f, 0.65f, 0.75f);
-        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 94, 275, 14), "[F1] Ocultar HUD | [F2] Auto-Walk", footerStyle);
+        GUI.Label(new Rect(hudRect.x + 8, hudRect.y + 110, 290, 14), "[F1] HUD | [F3] Centrar | [F4] Modo | [F5] InvX", footerStyle);
 
         GUI.matrix = old;
     }

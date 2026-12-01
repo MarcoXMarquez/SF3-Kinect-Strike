@@ -93,8 +93,8 @@ Al hacer `git pull origin main`, todos los asistentes de IA leerán este documen
 | `SF3StoryModeBuilder.cs` | `Scripts/Editor/` | Marco / Kevin | Constructor automatizado de la escena StoryMode_Scene con estética CPS-3 y Canvas UI. |
 | `NeonSiegeGame.cs` | `Minigames/NeonSiege/` | Equipo | Controlador principal del minijuego de campaña balística de proyectiles con Ryu contra Urien. |
 | `NeonSiege.unity` | `Minigames/NeonSiege/` | Equipo | Escena jugable de Neon Siege en azoteas de Hong Kong. |
-| `KinectUDPReceiver.cs` | `Scripts/Input/` | Kevin | Receptor UDP no bloqueante y thread-safe (puerto 5005) para telemetría somatosensorial en tiempo real con guardia de secuencia (`seq`) y metadatos de GPU/IR. |
-| `KinectFighterInput.cs` | `Scripts/Input/` | Kevin | Adaptador somatosensorial de IFighterInput con Auto-Spacing asistido, mapeo de gestos ML y teclado fallback en paralelo. |
+| `KinectUDPReceiver.cs` | `Scripts/Input/` | Kevin | Receptor UDP no bloqueante y thread-safe (puerto 5005) para telemetría somatosensorial en tiempo real (`seq`, GPU/IR y cinemática 3D `pelvis_x`, `pelvis_y`, `torso_lean_x`). |
+| `KinectFighterInput.cs` | `Scripts/Input/` | Kevin | Adaptador somatosensorial de IFighterInput con locomoción cinemática 3D (Paso Lateral / Inclinación de Torso + Salto por elevación de pelvis), mapeo de gestos ML, Auto-Spacing opcional y teclado fallback en paralelo. |
 | `IKinectJointFilter.cs` | `Scripts/Input/KinectFilters/` | Kevin | Contrato desacoplado Zero-GC para cadenas de filtrado espacial-temporal de articulaciones 3D en C#. |
 | `KinectJointFilterChain.cs` | `Scripts/Input/KinectFilters/` | Kevin | Cadena de filtrado 3D para 32 joints (Mediana Temporal Condicional $w=5$ + Filtro $1€$ / Holt Doble Exponencial) sin allocations por frame. |
 | `gpu_power_guard.py` | `Tools/kinect_stabilizer/` | Kevin | Forzado automático de dGPU NVIDIA RTX 3050 (`GpuPreference=2;` en HKCU + `SHIM_MCCOMPAT` + enumeración DXGI `0x10DE`) incluso en ahorro de batería. |
@@ -130,6 +130,10 @@ Al hacer `git pull origin main`, todos los asistentes de IA leerán este documen
 ---
 
 ### 🔄 Historial de Cambios Recientes (Changelog)
+
+* **2026-11-30 (Locomoción Cinemática 3D y Salto Somatosensorial con Azure Kinect):**
+  - **Telemetría Cinemática 3D en UDP (`Tools/test_live_kinect_classifier.py` & `KinectUDPReceiver.cs`):** Añadidos los campos `pelvis_x`, `pelvis_y` y `torso_lean_x` al datagrama UDP JSON y al struct `KinectGesturePacket` (con propiedades `PelvisX`, `PelvisY`, `TorsoLeanX`).
+  - **Caminar y Saltar con el Cuerpo (`KinectFighterInput.cs`):** Implementada locomoción lateral configurable (`KinectLocomotionMode`: `LateralStep`, `TorsoLean`, `Disabled`) con autocalibración de centro en warmup, detección de salto por elevación de pelvis con cooldown anti-rebote tras agacharse, atajos en vivo (`[F3]` recalibrar centro, `[F4]` alternar modo, `[F5]` invertir eje X) y actualización del HUD de telemetría.
 
 * **2026-11-02 (Reconstrucción Fiel al Video de Referencia de 'Hunter Assassin' — Navegación A* por Waypoints, Laberinto Modular 28x22 y Efectos Viscerales):**
   - **Navegación Táctica A* con Ruta Curva Naranja y Fijación de Objetivos (`TacticalPathfinder2D.cs`, `HunterPlayerController.cs`):** Al hacer clic en cualquier punto del suelo, Ryu traza una ruta curva naranja con punta de flecha triangular que rodea automáticamente muros, cajas y pilares sin atascarse; al hacer clic directamente sobre un guardia, aparece un anillo táctico pulsante bajo él y Ryu actualiza su ruta A* dinámicamente hasta emboscarlo. Conserva controles híbridos `WASD` y teclas de ataque manual (`[Espacio]`, `[E]`, `[J]`, `[Clic Der]`) más corte automático a quemarropa y barra flotante horizontal de `1000 HP`.
