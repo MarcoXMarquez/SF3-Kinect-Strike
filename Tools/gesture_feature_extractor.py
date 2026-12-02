@@ -6,7 +6,10 @@ Optimizado para detección de Poses Sostenidas (Held Poses) invariante a la velo
 """
 
 import numpy as np
-import pandas as pd
+try:
+    import pandas as pd
+except ImportError:
+    pd = None
 
 # Mapeo oficial de índices de articulaciones del Azure Kinect SDK (0 a 31)
 K4ABT_JOINT_PELVIS = 0
@@ -379,12 +382,14 @@ def validate_posture_biomechanics(action_name: str, feats: dict) -> bool:
     ank_asym = feats.get("ank_elevation_asym", 0.0)
 
     if action_name == "punch_right":
-        # Puño derecho extendido horizontalmente y por encima de la cintura
-        return horiz_r >= 0.48 and (horiz_r - horiz_l) >= 0.04 and wr_chest_r >= -0.35
+        # Puño derecho extendido horizontalmente (en crouch se permite muñeca un poco más baja)
+        min_wr_chest_thr = -0.55 if max_ank_d <= 0.86 else -0.35
+        return horiz_r >= 0.48 and (horiz_r - horiz_l) >= 0.04 and wr_chest_r >= min_wr_chest_thr
 
     if action_name == "punch_left":
-        # Puño izquierdo extendido horizontalmente y por encima de la cintura
-        return horiz_l >= 0.50 and (horiz_l - horiz_r) >= 0.04 and wr_chest_l >= -0.35
+        # Puño izquierdo extendido horizontalmente (en crouch se permite muñeca un poco más baja)
+        min_wr_chest_thr = -0.55 if max_ank_d <= 0.86 else -0.35
+        return horiz_l >= 0.50 and (horiz_l - horiz_r) >= 0.04 and wr_chest_l >= min_wr_chest_thr
 
     if action_name == "kick_right":
         # Tobillo derecho más elevado que el izquierdo (en Idle está entre -0.03 y +0.04)
@@ -405,10 +410,47 @@ def validate_posture_biomechanics(action_name: str, feats: dict) -> bool:
     return True
 
 
+def detect_crouch_attack_override(feats: dict):
+    """
+    Detecta puños y patadas ejecutados mientras el jugador está agachado (crouch),
+    donde las piernas flexionadas dominan al Random Forest hacia la clase 'crouch'.
+    Calibrado sobre dataset_processed.csv con 0/14 falsos positivos en crouch normal.
+    """
+    hr = feats.get("horiz_wr_r_mean", 0.0)
+    hl = feats.get("horiz_wr_l_mean", 0.0)
+    er = feats.get("elbow_angle_r", 0.0)
+    el = feats.get("elbow_angle_l", 0.0)
+    wcr = feats.get("wr_rel_chest_r", -1.0)
+    wcl = feats.get("wr_rel_chest_l", -1.0)
+    har = feats.get("horiz_ank_r", 0.0)
+    hal = feats.get("horiz_ank_l", 0.0)
+    asym = feats.get("ank_elevation_asym", 0.0)
+
+    pr = (hr >= 0.66 and (hr - hl) >= 0.12 and er >= 100.0 and wcr >= -0.55)
+    pl = (hl >= 0.66 and (hl - hr) >= 0.12 and el >= 100.0 and wcl >= -0.55)
+    if pr and pl:
+        return "punch_right" if hr >= hl else "punch_left"
+    if pr:
+        return "punch_right"
+    if pl:
+        return "punch_left"
+
+    kr = (har >= 0.52 and (har - hal) >= 0.18) or (asym >= 0.12 and har >= 0.40)
+    kl = (hal >= 0.52 and (hal - har) >= 0.18) or (asym <= -0.12 and hal >= 0.40)
+    if kr and not kl:
+        return "kick_right"
+    if kl and not kr:
+        return "kick_left"
+
+    return None
+
+
 def load_clip_from_csv(csv_path: str) -> np.ndarray:
     """
     Carga un archivo CSV grabado por el visualizador y lo convierte a un array (N_frames, 32, 3).
     """
+    if pd is None:
+        raise ImportError("pandas es requerido para load_clip_from_csv().")
     df = pd.read_csv(csv_path)
 
     joint_cols = [c for c in df.columns if c.startswith("joint_")]

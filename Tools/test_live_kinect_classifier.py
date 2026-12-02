@@ -52,6 +52,7 @@ from gesture_feature_extractor import (
     ACTION_ID_TO_NAME,
     ACTION_NAME_TO_ID,
     FEATURE_NAMES,
+    detect_crouch_attack_override,
     extract_clip_features,
     validate_posture_biomechanics,
 )
@@ -368,6 +369,7 @@ def main():
         "confirmed_action": "idle",
         "trigger_id": 0,
         "last_triggered_attack": "idle",
+        "is_crouching": False,
     }
 
     def on_worker_snapshot(snap: StabilizedFrameSnapshot) -> None:
@@ -395,6 +397,7 @@ def main():
                 shared_state["candidate_action"] = "idle"
                 shared_state["candidate_ticks"] = 0
                 shared_state["confirmed_action"] = "idle"
+                shared_state["is_crouching"] = False
 
             # Inferencia postural de las 7 clases cada ~50ms
             if (
@@ -428,6 +431,7 @@ def main():
                         shared_state["candidate_action"] = "idle"
                         shared_state["candidate_ticks"] = 0
                         shared_state["confirmed_action"] = "idle"
+                        shared_state["is_crouching"] = False
                     else:
                         is_valid = validate_posture_biomechanics(raw_action, feats)
                         if raw_action != "idle" and (
@@ -442,6 +446,14 @@ def main():
                         else:
                             pred_act = raw_action
                             pred_c = raw_conf
+
+                        # Permitir ataques agachados (crouch_punch / crouch_kick) sin romper la postura crouch
+                        posture_is_low = feats.get("max_ank_depth", 1.0) <= 0.86
+                        if pred_act == "crouch":
+                            crouch_atk = detect_crouch_attack_override(feats)
+                            if crouch_atk is not None:
+                                pred_act = crouch_atk
+                                pred_c = max(pred_c, 0.78)
 
                         shared_state["pred_action"] = pred_act
                         shared_state["pred_conf"] = pred_c
@@ -467,6 +479,12 @@ def main():
                                     f"({pred_c*100:.0f}%) | Trigger #{shared_state['trigger_id']}"
                                 )
 
+                        conf_now = shared_state["confirmed_action"]
+                        shared_state["is_crouching"] = bool(
+                            conf_now == "crouch"
+                            or (posture_is_low and conf_now in attack_poses)
+                        )
+
                     shared_state["last_ml_time"] = now
                 except Exception:
                     pass
@@ -482,6 +500,16 @@ def main():
                 pelvis_y = float(round(snap.joints_xyz_m[0, 1], 4)) if has_joints else 0.0
                 chest_x = float(round(snap.joints_xyz_m[2, 0], 4)) if has_joints else 0.0
                 torso_lean_x = float(round(chest_x - pelvis_x, 4)) if has_joints else 0.0
+                if has_joints:
+                    sh_l = snap.joints_xyz_m[5]
+                    sh_r = snap.joints_xyz_m[12]
+                    head = snap.joints_xyz_m[26]
+                    sh_w = float(max(0.22, np.linalg.norm(sh_r - sh_l)))
+                    sh_roll = float(sh_r[1] - sh_l[1]) / sh_w
+                    head_shift = float(chest_x - head[0]) / sh_w
+                    shoulder_tilt = float(round(0.55 * sh_roll + 0.45 * head_shift, 4))
+                else:
+                    shoulder_tilt = 0.0
 
                 payload = {
                     "action": conf_act,
@@ -497,6 +525,8 @@ def main():
                     "pelvis_x": pelvis_x,
                     "pelvis_y": pelvis_y,
                     "torso_lean_x": torso_lean_x,
+                    "shoulder_tilt": shoulder_tilt,
+                    "is_crouching": bool(not is_cal and shared_state["is_crouching"]),
                     "trigger_id": int(shared_state["trigger_id"]),
                     "seq": int(snap.seq),
                     "tracker_ms": float(round(snap.tracker_inference_ms, 2)),

@@ -14,6 +14,7 @@ namespace StreetFighter3.Environment
     {
         [Header("Controles y Configuración")]
         [SerializeField] private KeyCode toggleKey = KeyCode.F8;
+        [SerializeField] private KeyCode switchCameraKey = KeyCode.F9;
         [SerializeField] private bool enableKeyboardToggle = true;
         [SerializeField] private bool startActive = false;
         [SerializeField] private bool mirrorHorizontal = true;
@@ -22,6 +23,12 @@ namespace StreetFighter3.Environment
         [SerializeField] private int requestedFps = 30;
         [SerializeField] private float canvasPlaneDistance = 20f;
         [SerializeField] private int canvasSortingOrder = -1000;
+
+        private static readonly string[] VirtualCameraKeywords =
+        {
+            "virtual", "eshare", "obs", "snap", "manycam", "droidcam",
+            "ndi", "splitcam", "xsplit", "epoccam", "iriun", "camo"
+        };
 
         [Header("Objetos de Fondo a Ocultar en Modo AR (Opcional)")]
         [Tooltip("Si se deja vacío, busca automáticamente SpriteRenderers y MeshRenderers dentro de raíces 'Stage_*' o 'ArenaBackground'.")]
@@ -38,6 +45,7 @@ namespace StreetFighter3.Environment
         private bool stageRenderersCached = false;
 
         private bool isARActive = false;
+        private int activeCameraIndex = -1;
         private string activeCameraName = string.Empty;
         private string statusBannerMessage = string.Empty;
         private float statusBannerTimer = 0f;
@@ -69,6 +77,11 @@ namespace StreetFighter3.Environment
             if (enableKeyboardToggle && Input.GetKeyDown(toggleKey))
             {
                 ToggleARMode();
+            }
+
+            if (enableKeyboardToggle && isARActive && Input.GetKeyDown(switchCameraKey))
+            {
+                SwitchToNextCamera();
             }
 
             if (isARActive && webCamTexture != null && webCamTexture.isPlaying && webCamTexture.width > 16)
@@ -117,7 +130,7 @@ namespace StreetFighter3.Environment
                 SetStageRenderersVisible(false);
                 if (arCanvasObject != null) arCanvasObject.SetActive(true);
                 isARActive = true;
-                ShowBanner("MODO ESPEJO AR ACTIVADO (" + activeCameraName + ") — [F8] Desactivar", 2.8f);
+                ShowBanner("MODO ESPEJO AR (" + activeCameraName + ") — [F8] Off | [F9] Cambiar Cámara", 3.5f);
             }
             else
             {
@@ -126,6 +139,52 @@ namespace StreetFighter3.Environment
                 SetStageRenderersVisible(true);
                 isARActive = false;
                 ShowBanner("MODO ESPEJO AR DESACTIVADO", 2.0f);
+            }
+        }
+
+        private static bool IsVirtualCamera(string deviceName)
+        {
+            if (string.IsNullOrEmpty(deviceName)) return false;
+            string lower = deviceName.ToLowerInvariant();
+            for (int i = 0; i < VirtualCameraKeywords.Length; i++)
+            {
+                if (lower.Contains(VirtualCameraKeywords[i])) return true;
+            }
+            return false;
+        }
+
+        private static int ScoreCameraDevice(WebCamDevice device)
+        {
+            string lower = (device.name ?? string.Empty).ToLowerInvariant();
+            if (IsVirtualCamera(lower)) return -100;
+
+            int score = 10;
+            if (device.isFrontFacing) score += 20;
+            if (lower.Contains("usb") || lower.Contains("uvc") || lower.Contains("integrated") || lower.Contains("webcam") || lower.Contains("hd")) score += 30;
+            if (lower.Contains("kinect")) score += 15; // Válida si la webcam integrada no existe o con [F9]
+            return score;
+        }
+
+        public void SwitchToNextCamera()
+        {
+            WebCamDevice[] devices = WebCamTexture.devices;
+            if (devices == null || devices.Length <= 1)
+            {
+                ShowBanner("Solo hay 1 cámara disponible (" + activeCameraName + ")", 2.2f);
+                return;
+            }
+
+            int start = activeCameraIndex >= 0 ? activeCameraIndex : 0;
+            for (int step = 1; step <= devices.Length; step++)
+            {
+                int candidate = (start + step) % devices.Length;
+                if (IsVirtualCamera(devices[candidate].name) && devices.Length > 2) continue;
+
+                if (StartWebcamFeedByIndex(candidate))
+                {
+                    ShowBanner("CÁMARA AR: " + activeCameraName + " — [F9] Siguiente | [F8] Off", 3.0f);
+                    return;
+                }
             }
         }
 
@@ -138,16 +197,27 @@ namespace StreetFighter3.Environment
                 return false;
             }
 
-            // Seleccionar preferentemente la cámara frontal / integrada para evitar conflictos con sensores externos
-            string selectedDevice = devices[0].name;
+            int bestIndex = 0;
+            int bestScore = int.MinValue;
             for (int i = 0; i < devices.Length; i++)
             {
-                if (devices[i].isFrontFacing)
+                int score = ScoreCameraDevice(devices[i]);
+                if (score > bestScore)
                 {
-                    selectedDevice = devices[i].name;
-                    break;
+                    bestScore = score;
+                    bestIndex = i;
                 }
             }
+
+            return StartWebcamFeedByIndex(bestIndex);
+        }
+
+        private bool StartWebcamFeedByIndex(int deviceIndex)
+        {
+            WebCamDevice[] devices = WebCamTexture.devices;
+            if (devices == null || deviceIndex < 0 || deviceIndex >= devices.Length) return false;
+
+            string selectedDevice = devices[deviceIndex].name;
 
             EnsureARCanvas();
             if (arRawImage == null)
@@ -163,6 +233,7 @@ namespace StreetFighter3.Environment
                 webCamTexture = null;
             }
 
+            activeCameraIndex = deviceIndex;
             activeCameraName = selectedDevice;
             webCamTexture = new WebCamTexture(selectedDevice, requestedWidth, requestedHeight, requestedFps);
             arRawImage.texture = webCamTexture;
@@ -215,6 +286,7 @@ namespace StreetFighter3.Environment
             canvas.renderMode = RenderMode.ScreenSpaceCamera;
             canvas.worldCamera = targetCamera;
             canvas.planeDistance = Mathf.Clamp(canvasPlaneDistance, targetCamera.nearClipPlane + 1f, targetCamera.farClipPlane - 1f);
+            canvas.sortingLayerName = "Background_Sky";
             canvas.sortingOrder = canvasSortingOrder;
 
             GameObject rawImgObj = new GameObject("AR_Video_Feed");
@@ -339,8 +411,8 @@ namespace StreetFighter3.Environment
                 cachedBannerStyle.normal.textColor = new Color(0.25f, 0.95f, 1f, 1f);
             }
 
-            float width = Mathf.Min(Screen.width - 40f, 680f);
-            Rect boxRect = new Rect((Screen.width - width) * 0.5f, 18f, width, 34f);
+            float width = Mathf.Min(Screen.width - 40f, 760f);
+            Rect boxRect = new Rect((Screen.width - width) * 0.5f, 92f, width, 34f);
 
             Color prevColor = GUI.color;
             GUI.color = new Color(0.03f, 0.05f, 0.09f, 0.85f);

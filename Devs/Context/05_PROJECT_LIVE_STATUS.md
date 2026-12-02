@@ -93,8 +93,11 @@ Al hacer `git pull origin main`, todos los asistentes de IA leerán este documen
 | `SF3StoryModeBuilder.cs` | `Scripts/Editor/` | Marco / Kevin | Constructor automatizado de la escena StoryMode_Scene con estética CPS-3 y Canvas UI. |
 | `NeonSiegeGame.cs` | `Minigames/NeonSiege/` | Equipo | Controlador principal del minijuego de campaña balística de proyectiles con Ryu contra Urien. |
 | `NeonSiege.unity` | `Minigames/NeonSiege/` | Equipo | Escena jugable de Neon Siege en azoteas de Hong Kong. |
-| `KinectUDPReceiver.cs` | `Scripts/Input/` | Kevin | Receptor UDP no bloqueante y thread-safe (puerto 5005) para telemetría somatosensorial en tiempo real (`seq`, GPU/IR y cinemática 3D `pelvis_x`, `pelvis_y`, `torso_lean_x`). |
-| `KinectFighterInput.cs` | `Scripts/Input/` | Kevin | Adaptador somatosensorial de IFighterInput con locomoción cinemática 3D (Paso Lateral / Inclinación de Torso + Salto por elevación de pelvis), mapeo de gestos ML, Auto-Spacing opcional y teclado fallback en paralelo. |
+| `KinectUDPReceiver.cs` | `Scripts/Input/` | Kevin | Receptor UDP no bloqueante y thread-safe (puerto 5005) para telemetría somatosensorial en tiempo real (`seq`, GPU/IR, `pelvis_x/y`, `torso_lean_x`, `shoulder_tilt` e `is_crouching`). |
+| `KinectFighterInput.cs` | `Scripts/Input/` | Kevin | Adaptador somatosensorial de IFighterInput con locomoción por inclinación lateral de hombros/cabeza (`ShoulderHeadTilt` por defecto), salto por altura+velocidad de pelvis, golpes agachado (`is_crouching`), Auto-Spacing opcional y teclado fallback en paralelo. |
+| `KinectBridgeLauncher.cs` | `Scripts/Input/` | Kevin | Lanzador automático `DontDestroyOnLoad` de `StreamingAssets/KinectBridge/KinectBridge.exe` al arrancar el juego (con reconexión `[F6]` y cierre sincronizado por `--parent-pid`). |
+| `kinect_bridge_service.py` | `Tools/` | Kevin | Servicio headless Azure Kinect + Random Forest en NumPy puro (`gesture_forest.npz`), telemetría 3D (`shoulder_tilt`, `is_crouching`, ataques agachado) y watchdog de proceso padre. |
+| `build_kinect_bridge.py` | `Tools/` | Kevin | Empaquetador PyInstaller liviano (`--onedir --noconsole`) que exporta `gesture_forest.npz` y copia las DLLs nativas de Azure Kinect / DirectML en `Assets/StreamingAssets/KinectBridge/`. |
 | `IKinectJointFilter.cs` | `Scripts/Input/KinectFilters/` | Kevin | Contrato desacoplado Zero-GC para cadenas de filtrado espacial-temporal de articulaciones 3D en C#. |
 | `KinectJointFilterChain.cs` | `Scripts/Input/KinectFilters/` | Kevin | Cadena de filtrado 3D para 32 joints (Mediana Temporal Condicional $w=5$ + Filtro $1€$ / Holt Doble Exponencial) sin allocations por frame. |
 | `gpu_power_guard.py` | `Tools/kinect_stabilizer/` | Kevin | Forzado automático de dGPU NVIDIA RTX 3050 (`GpuPreference=2;` en HKCU + `SHIM_MCCOMPAT` + enumeración DXGI `0x10DE`) incluso en ahorro de batería. |
@@ -130,6 +133,13 @@ Al hacer `git pull origin main`, todos los asistentes de IA leerán este documen
 ---
 
 ### 🔄 Historial de Cambios Recientes (Changelog)
+
+* **2026-12-02 (Puente Kinect Automático Embebido, Calibración Pre-Combate, Caminata Hombros/Cabeza, Golpes Agachado y Fix AR):**
+  - **Auto-arranque de Azure Kinect sin terminal externa (`KinectBridgeLauncher.cs`, `Tools/kinect_bridge_service.py`, `Tools/build_kinect_bridge.py`):** El juego lanza automáticamente `StreamingAssets/KinectBridge/KinectBridge.exe` (Random Forest puro en NumPy `gesture_forest.npz` con paridad exacta `2.86e-08` y DirectML GPU), se auto-cierra al salir de Unity vía `--parent-pid`, y permite reconectar con `[F6]`.
+  - **Caminata Estable por Hombros/Cabeza (`shoulder_tilt`) y Salto Mejorado (`KinectFighterInput.cs`, `KinectUDPReceiver.cs`):** Modo `ShoulderHeadTilt` como locomoción por defecto (con histéresis y sin ruido de pelvis), más salto dual (altura o impulso vertical sincronizado por `seq`) que no es bloqueado por la flexión natural previa al salto.
+  - **Transición Pre-Combate de Posicionamiento y Confirmación por Pose (`JapanDuel.cs`):** Gate de 2 pasos antes del combate cuando Kinect está conectado: Paso 1 fija centro/altura/inclinación en zona verde (`Z: 1.45-2.85 m`, `1.0 s`) y Paso 2 exige confirmar con una pose de combate (`block` o ataque); incluye `RECALIBRAR KINECT` en el menú de Pausa y salto manual con `[ESPACIO/ENTER]`.
+  - **Fix de Bucle en Crouch y Ataques Agachado (`DuelFighter.cs`, `Tools/gesture_feature_extractor.py`, `KinectFighterInput.cs`):** Corregido el loop de `crouch_idle` (reproduce bajada `0..1` una sola vez y mantiene guardia en `2..8` sin volver a pararse), añadido `detect_crouch_attack_override` (0/14 falsos positivos en dataset) y bandera `is_crouching` para ejecutar `crouch_light/heavy_punch` y `crouch_light/heavy_kick` desde postura agachada.
+  - **Fix de Pantalla Negra en Modo Espejo AR (`ARCameraMirrorBackground.cs`):** Filtra cámaras virtuales (`EShare Virtual Camera`, `OBS`, etc.), prioriza cámaras físicas reales, añade `[F9]` para rotar cámaras en vivo y corrige capa de fondo (`Background_Sky`).
 
 * **2026-11-30 (Locomoción Cinemática 3D y Salto Somatosensorial con Azure Kinect):**
   - **Telemetría Cinemática 3D en UDP (`Tools/test_live_kinect_classifier.py` & `KinectUDPReceiver.cs`):** Añadidos los campos `pelvis_x`, `pelvis_y` y `torso_lean_x` al datagrama UDP JSON y al struct `KinectGesturePacket` (con propiedades `PelvisX`, `PelvisY`, `TorsoLeanX`).

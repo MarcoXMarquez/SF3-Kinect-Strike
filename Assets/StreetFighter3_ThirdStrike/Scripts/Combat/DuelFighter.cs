@@ -9,7 +9,7 @@ public class DuelFighter : MonoBehaviour
     public bool IsCurrentlyAttacking => attack >= 0;
     public bool IsCurrentlyBlocking => guarding;
     private JapanDuel duel;
-    private bool first, crouching, guarding, spentHit, finished;
+    private bool first, crouching, guarding, spentHit, finished, attackWasCrouching;
     private Rigidbody2D body;
     private BoxCollider2D pushbox, attackBox;
     private readonly List<BoxCollider2D> hurtboxes = new List<BoxCollider2D>();
@@ -75,7 +75,7 @@ public class DuelFighter : MonoBehaviour
         attackTime = 0;
         stun = 0;
         move = 0;
-        finished = crouching = guarding = false;
+        finished = crouching = guarding = attackWasCrouching = false;
         attackBox.enabled = false;
         foreach (var box in hurtboxes) box.enabled = true;
         Play("idle_stance", true);
@@ -172,8 +172,24 @@ public class DuelFighter : MonoBehaviour
                 }
             }
 
-            if (attack < 0) Play(!Grounded ? "jump_neutral" : guarding ? "block_standing" : crouching ? "crouch_idle"
-                : move == 0 ? "idle_stance" : move * facing > 0 ? "walk_forward" : "walk_backward");
+            if (attack < 0)
+            {
+                string nextMotion = !Grounded ? "jump_neutral"
+                    : guarding ? "block_standing"
+                    : crouching ? "crouch_idle"
+                    : move == 0 ? "idle_stance"
+                    : move * facing > 0 ? "walk_forward" : "walk_backward";
+                Play(nextMotion);
+                // Si venimos de un ataque agachado y seguimos agachados, saltar los 2 frames de bajada (0..1)
+                if (nextMotion == "crouch_idle" && attackWasCrouching && motionTime < (2f / 14f))
+                {
+                    motionTime = 2f / 14f;
+                }
+                if (nextMotion != "crouch_idle")
+                {
+                    attackWasCrouching = false;
+                }
+            }
         }
         Animate(attack < 0 && stun <= 0 && Grounded);
         UpdateBoxes();
@@ -184,6 +200,7 @@ public class DuelFighter : MonoBehaviour
         attack = index;
         attackTime = 0;
         spentHit = false;
+        attackWasCrouching = Grounded && crouching;
         string prefix = !Grounded ? "jump_" : crouching ? "crouch_" : "";
         Play(prefix + new[] { "light_punch", "heavy_punch", "light_kick", "heavy_kick" }[index], true);
     }
@@ -248,8 +265,25 @@ public class DuelFighter : MonoBehaviour
         int index = (int)(motionTime * 14);
         if (attack >= 0) index = (int)(Mathf.Clamp01(attackTime / AttackDuration) * sequence.Length);
         else if (motion == "jump_neutral") index = (int)(Mathf.Clamp01((JumpSpeed - body.linearVelocity.y) / (2 * JumpSpeed)) * (sequence.Length - 1));
-        loop &= motion == "idle_stance" || motion == "walk_forward" || motion == "walk_backward" || motion == "crouch_idle" || motion == "block_standing";
-        visual.sprite = sequence[loop ? index % sequence.Length : Mathf.Min(index, sequence.Length - 1)];
+
+        int frameIndex;
+        if (motion == "crouch_idle" && sequence.Length >= 10)
+        {
+            // crouch_idle contiene: [0..1] bajar, [2..length-4] guardia agachada, [length-3..length-1] pararse.
+            // Reproducir la bajada una sola vez y mantener el bucle únicamente en los frames agachados (2..8).
+            int holdStart = 2;
+            int holdCount = Mathf.Max(1, sequence.Length - 5);
+            frameIndex = index < holdStart
+                ? index
+                : (loop ? holdStart + ((index - holdStart) % holdCount) : holdStart + holdCount - 1);
+        }
+        else
+        {
+            loop &= motion == "idle_stance" || motion == "walk_forward" || motion == "walk_backward" || motion == "crouch_idle" || motion == "block_standing";
+            frameIndex = loop ? index % sequence.Length : Mathf.Min(index, sequence.Length - 1);
+        }
+
+        visual.sprite = sequence[Mathf.Clamp(frameIndex, 0, sequence.Length - 1)];
         if (visual.sprite == null) return;
         visual.flipX = facing < 0;
         Bounds bounds = visual.sprite.bounds;

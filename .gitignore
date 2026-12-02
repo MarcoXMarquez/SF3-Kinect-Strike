@@ -97,3 +97,9 @@ Tools/dataset_processed.csv
 # Microsoft Office temporary lock files
 ~$*
 
+# Empaquetado binario local de KinectBridge (se genera con Tools/build_kinect_bridge.py)
+Assets/StreamingAssets/KinectBridge/
+Assets/StreamingAssets/KinectBridge.meta
+Assets/StreamingAssets.meta
+
+

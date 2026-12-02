@@ -7,22 +7,39 @@ using StreetFighter3.Environment;
 public class JapanDuel : MonoBehaviour
 {
     private DuelFighter ken, ryu;
+    private KinectFighterInput kinectInput;
     private StoryEnemyAIInput storyEnemyAI;
     private ARCameraMirrorBackground arMirrorBackground;
     private bool roundReportedToGenetics = false;
     private float countdown;
     private float roundTimer = 99f;
     private string result;
+
+    // Transición previa de posicionamiento y calibración con Azure Kinect (Paso 1: Zona + Paso 2: Pose)
+    private const float ZoneMinZ = 1.45f;
+    private const float ZoneMaxZ = 2.85f;
+    private const float ZoneMaxAbsX = 0.42f;
+    private const float CalibrationHoldRequired = 1.0f;
+    private bool waitingKinectCalibration = false;
+    private bool hasTriggeredInitialKinectGate = false;
+    private bool calibrationZoneLocked = false;
+    private float calibrationHoldTimer = 0f;
+    private float calSumX = 0f;
+    private float calSumY = 0f;
+    private float calSumTilt = 0f;
+    private int calSamples = 0;
+
     public float FloorY { get; private set; } = -0.32f;
     public bool IsPaused { get; private set; } = false;
-    public bool Fighting => countdown <= 0 && result == null && !IsPaused;
+    public bool Fighting => !waitingKinectCalibration && countdown <= 0 && result == null && !IsPaused;
 
     private AudioSource bgmSource;
     private AudioSource sfxSource;
     private AudioClip cursorSfx;
     private AudioClip confirmSfx;
+    private AudioClip fightCallSfx;
     private int pauseSelectedIndex = 0;
-    private readonly string[] pauseOptions = { "REANUDAR", "MODO AR ESPEJO", "REINICIAR RONDA", "VOLVER AL MENÚ" };
+    private readonly string[] pauseOptions = { "REANUDAR", "MODO AR ESPEJO", "RECALIBRAR KINECT", "REINICIAR RONDA", "VOLVER AL MENÚ" };
 
     private void Start()
     {
@@ -55,6 +72,7 @@ public class JapanDuel : MonoBehaviour
 
         cursorSfx = Resources.Load<AudioClip>("Audio/Menu_Cursor_Select");
         confirmSfx = Resources.Load<AudioClip>("Audio/Menu_Confirm_Start");
+        fightCallSfx = Resources.Load<AudioClip>("Audio/SFX/06_Announcer/05_Now_Fight");
         sfxSource = gameObject.AddComponent<AudioSource>();
 
         ken = Create("Ken", roster.ken, true);
@@ -63,7 +81,7 @@ public class JapanDuel : MonoBehaviour
         ryu.opponent = ken;
 
         // Integración Somatosensorial (Kinect + ML en Python) para Ryu en Modo Historia con Teclado en Paralelo
-        KinectFighterInput kinectInput = ryu.gameObject.AddComponent<KinectFighterInput>();
+        kinectInput = ryu.gameObject.AddComponent<KinectFighterInput>();
         kinectInput.SetOpponent(ken.transform);
         kinectInput.SetAutoSpacing(false);
         ryu.inputProvider = kinectInput;
@@ -110,13 +128,115 @@ public class JapanDuel : MonoBehaviour
         Time.timeScale = 1f;
         result = null;
         roundReportedToGenetics = false;
-        countdown = 0.5f;
         roundTimer = 99f;
         ken.ResetFighter(-1.35f);
         ryu.ResetFighter(1.35f);
         if (storyEnemyAI != null)
         {
             storyEnemyAI.ApplyGenome(GeneticEnemyEvolver.GetActiveGenome(storyEnemyAI.Difficulty));
+        }
+
+        // Activar transición de posicionamiento automáticamente solo si Azure Kinect está conectado
+        bool kinectOnline = KinectUDPReceiver.Instance != null && KinectUDPReceiver.Instance.IsConnected;
+        hasTriggeredInitialKinectGate = kinectOnline;
+        if (kinectOnline)
+        {
+            BeginKinectCalibrationGate();
+        }
+        else
+        {
+            waitingKinectCalibration = false;
+            countdown = 0.5f;
+        }
+    }
+
+    public void BeginKinectCalibrationGate()
+    {
+        waitingKinectCalibration = true;
+        calibrationZoneLocked = false;
+        calibrationHoldTimer = 0f;
+        calSumX = 0f;
+        calSumY = 0f;
+        calSumTilt = 0f;
+        calSamples = 0;
+        countdown = 1.2f;
+    }
+
+    private static bool IsCalibrationConfirmPose(string action)
+    {
+        return action == "block" ||
+               action == "punch_left" ||
+               action == "punch_right" ||
+               action == "kick_left" ||
+               action == "kick_right";
+    }
+
+    private void UpdateKinectCalibrationGate()
+    {
+        // Permitir omitir en cualquier momento con ESPACIO o ENTER
+        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+        {
+            waitingKinectCalibration = false;
+            countdown = 0.6f;
+            if (confirmSfx != null && sfxSource != null) sfxSource.PlayOneShot(confirmSfx, 0.8f);
+            return;
+        }
+
+        KinectUDPReceiver rx = KinectUDPReceiver.Instance;
+        if (rx == null || !rx.IsConnected)
+        {
+            // Si el sensor se desconecta durante la calibración, no bloquear al jugador
+            waitingKinectCalibration = false;
+            countdown = 0.5f;
+            return;
+        }
+
+        // PASO 1: Ubicarse en la zona verde en reposo (fija el centro baseX / baseY)
+        if (!calibrationZoneLocked)
+        {
+            bool inZone = rx.HasBody
+                          && rx.ZDistance >= ZoneMinZ && rx.ZDistance <= ZoneMaxZ
+                          && Mathf.Abs(rx.PelvisX) <= ZoneMaxAbsX;
+
+            if (inZone)
+            {
+                calibrationHoldTimer += Time.deltaTime;
+                calSumX += rx.PelvisX;
+                calSumY += rx.PelvisY;
+                calSumTilt += rx.ShoulderTilt;
+                calSamples++;
+
+                if (calibrationHoldTimer >= CalibrationHoldRequired)
+                {
+                    if (kinectInput != null && calSamples > 0)
+                    {
+                        kinectInput.SetCalibratedBaseline(calSumX / calSamples, calSumY / calSamples, calSumTilt / calSamples);
+                    }
+                    calibrationZoneLocked = true;
+                    if (cursorSfx != null && sfxSource != null) sfxSource.PlayOneShot(cursorSfx, 0.9f);
+                }
+            }
+            else
+            {
+                calibrationHoldTimer = Mathf.Max(0f, calibrationHoldTimer - Time.deltaTime * 2.5f);
+                if (calibrationHoldTimer <= 0.01f)
+                {
+                    calSumX = 0f;
+                    calSumY = 0f;
+                    calSumTilt = 0f;
+                    calSamples = 0;
+                }
+            }
+            return;
+        }
+
+        // PASO 2: Validar reconocimiento ML realizando una pose de combate (Bloqueo o Golpe)
+        if (rx.HasBody && rx.CurrentConfidence >= 0.48f && IsCalibrationConfirmPose(rx.CurrentAction))
+        {
+            waitingKinectCalibration = false;
+            countdown = 1.25f;
+            if (fightCallSfx != null && sfxSource != null) sfxSource.PlayOneShot(fightCallSfx, 0.9f);
+            else if (confirmSfx != null && sfxSource != null) sfxSource.PlayOneShot(confirmSfx, 0.9f);
         }
     }
 
@@ -173,6 +293,20 @@ public class JapanDuel : MonoBehaviour
             return;
         }
 
+        // Si Kinect conecta en los primeros instantes tras cargar la escena, activar la zona de posicionamiento
+        if (!hasTriggeredInitialKinectGate && !waitingKinectCalibration && result == null && roundTimer > 97.5f &&
+            KinectUDPReceiver.Instance != null && KinectUDPReceiver.Instance.IsConnected)
+        {
+            hasTriggeredInitialKinectGate = true;
+            BeginKinectCalibrationGate();
+        }
+
+        if (waitingKinectCalibration)
+        {
+            UpdateKinectCalibrationGate();
+            return;
+        }
+
         countdown = Mathf.Max(0, countdown - Time.deltaTime);
         if (Fighting && roundTimer > 0f)
         {
@@ -186,7 +320,7 @@ public class JapanDuel : MonoBehaviour
                 ReportGeneticRoundIfNeeded();
             }
         }
-        if (Input.GetKeyDown(KeyCode.Return) && !IsPaused) Restart();
+        if (Input.GetKeyDown(KeyCode.Return) && !IsPaused && !waitingKinectCalibration) Restart();
         if (result != null && StoryCampaignProgress.IsCampaignActive && Input.GetKeyDown(KeyCode.N))
         {
             if (arMirrorBackground != null) arMirrorBackground.SetARMode(false);
@@ -228,10 +362,14 @@ public class JapanDuel : MonoBehaviour
                     arMirrorBackground.ToggleARMode();
                 }
                 break;
-            case 2: // Reiniciar Ronda
+            case 2: // Recalibrar Kinect
+                TogglePause();
+                BeginKinectCalibrationGate();
+                break;
+            case 3: // Reiniciar Ronda
                 Restart();
                 break;
-            case 3: // Volver al Menú
+            case 4: // Volver al Menú
                 ReturnToMainMenu();
                 break;
         }
@@ -253,29 +391,29 @@ public class JapanDuel : MonoBehaviour
 
             // Marco central del Menú de Pausa
             GUI.color = new Color(0.08f, 0.10f, 0.16f, 0.95f);
-            GUI.DrawTexture(new Rect(280, 95, 400, 340), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(280, 75, 400, 390), Texture2D.whiteTexture);
 
             // Borde dorado
             GUI.color = new Color(1f, 0.82f, 0.15f, 0.9f);
-            GUI.DrawTexture(new Rect(280, 95, 400, 4), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(280, 431, 400, 4), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(280, 95, 4, 340), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(676, 95, 4, 340), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(280, 75, 400, 4), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(280, 461, 400, 4), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(280, 75, 4, 390), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(676, 75, 4, 390), Texture2D.whiteTexture);
 
             // Título
             GUIStyle pauseTitleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 32,
+                fontSize = 30,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter
             };
             pauseTitleStyle.normal.textColor = new Color(1f, 0.85f, 0.2f);
-            GUI.Label(new Rect(280, 115, 400, 45), "— PAUSA —", pauseTitleStyle);
+            GUI.Label(new Rect(280, 92, 400, 40), "— PAUSA —", pauseTitleStyle);
 
             // Opciones
             GUIStyle optionStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 20,
+                fontSize = 19,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter
             };
@@ -285,7 +423,7 @@ public class JapanDuel : MonoBehaviour
                 bool isSel = (i == pauseSelectedIndex);
                 optionStyle.normal.textColor = isSel ? new Color(1f, 0.9f, 0.2f) : new Color(0.75f, 0.8f, 0.85f);
 
-                Rect optRect = new Rect(300, 172 + i * 52, 360, 44);
+                Rect optRect = new Rect(300, 144 + i * 52, 360, 44);
                 if (isSel)
                 {
                     GUI.color = new Color(0.2f, 0.25f, 0.35f, 0.75f);
@@ -315,9 +453,16 @@ public class JapanDuel : MonoBehaviour
                 alignment = TextAnchor.MiddleCenter
             };
             hintStyle.normal.textColor = new Color(0.6f, 0.65f, 0.75f);
-            GUI.Label(new Rect(280, 390, 400, 30), "[W/S/Flechas]: Navegar | [ENTER]: Elegir | [ESC/P]: Reanudar", hintStyle);
+            GUI.Label(new Rect(280, 422, 400, 30), "[W/S/Flechas]: Navegar | [ENTER]: Elegir | [ESC/P]: Reanudar", hintStyle);
 
             GUI.color = Color.white;
+            GUI.matrix = old;
+            return;
+        }
+
+        if (waitingKinectCalibration)
+        {
+            DrawKinectCalibrationOverlay();
             GUI.matrix = old;
             return;
         }
@@ -360,7 +505,7 @@ public class JapanDuel : MonoBehaviour
             GUI.DrawTexture(new Rect(270, 80, 420, 60), Texture2D.whiteTexture);
             GUI.color = Color.white;
         }
-        GUI.Label(new Rect(270, 80, 420, 60), result ?? (countdown > 0 ? "READY" : ""), label);
+        GUI.Label(new Rect(270, 80, 420, 60), result ?? (countdown > 0 ? (countdown <= 0.45f ? "FIGHT!" : "READY") : ""), label);
         if (result != null)
         {
             if (StoryCampaignProgress.IsCampaignActive)
@@ -395,6 +540,171 @@ public class JapanDuel : MonoBehaviour
         GUI.Label(new Rect(80, 498, 800, 34), bottomHint, controlHint);
 
         GUI.matrix = old;
+    }
+
+    private void DrawKinectCalibrationOverlay()
+    {
+        KinectUDPReceiver rx = KinectUDPReceiver.Instance;
+        bool hasBody = rx != null && rx.HasBody;
+        float z = hasBody ? rx.ZDistance : 0f;
+        float rawX = hasBody ? rx.PelvisX : 0f;
+        bool invX = kinectInput == null || kinectInput.IsHorizontalInverted;
+        float displayX = invX ? -rawX : rawX;
+
+        bool zOk = hasBody && z >= ZoneMinZ && z <= ZoneMaxZ;
+        bool xOk = hasBody && Mathf.Abs(rawX) <= ZoneMaxAbsX;
+        bool inZone = zOk && xOk;
+
+        // Fondo oscuro semitransparente
+        GUI.color = new Color(0.03f, 0.04f, 0.07f, 0.86f);
+        GUI.DrawTexture(new Rect(0, 0, 960, 540), Texture2D.whiteTexture);
+
+        // Panel central estilo CPS-3
+        Rect panel = new Rect(180, 55, 600, 430);
+        GUI.color = new Color(0.07f, 0.09f, 0.14f, 0.96f);
+        GUI.DrawTexture(panel, Texture2D.whiteTexture);
+
+        Color frameCol = (calibrationZoneLocked || inZone) ? new Color(0.18f, 0.95f, 0.45f, 1f) : new Color(1f, 0.82f, 0.15f, 1f);
+        GUI.color = frameCol;
+        GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, 4), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.y + panel.height - 4, panel.width, 4), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.y, 4, panel.height), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x + panel.width - 4, panel.y, 4, panel.height), Texture2D.whiteTexture);
+        GUI.color = Color.white;
+
+        GUIStyle titleStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 22,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        titleStyle.normal.textColor = frameCol;
+        string headerText = calibrationZoneLocked
+            ? "PASO 2/2: ¡CONFIRMA CON UNA POSE!"
+            : "PASO 1/2: ZONA DE COMBATE AZURE KINECT";
+        GUI.Label(new Rect(panel.x, panel.y + 16, panel.width, 32), headerText, titleStyle);
+
+        GUIStyle subStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 13,
+            alignment = TextAnchor.MiddleCenter
+        };
+        subStyle.normal.textColor = new Color(0.8f, 0.85f, 0.92f);
+        string subText = calibrationZoneLocked
+            ? "Posición fijada. Haz BLOQUEO o un PUÑETAZO / PATADA para verificar detección e iniciar"
+            : "Ubícate dentro del recuadro verde para fijar tu centro antes de pelear";
+        GUI.Label(new Rect(panel.x, panel.y + 48, panel.width, 22), subText, subStyle);
+
+        // Radar cenital de piso (X en [-1.2, 1.2]m, Z en [0.6, 3.6]m)
+        Rect radar = new Rect(panel.x + 120, panel.y + 84, 360, 185);
+        GUI.color = new Color(0.04f, 0.06f, 0.10f, 1f);
+        GUI.DrawTexture(radar, Texture2D.whiteTexture);
+
+        // Barra del sensor arriba del radar
+        GUI.color = new Color(0.3f, 0.85f, 1f, 0.9f);
+        GUI.DrawTexture(new Rect(radar.x + radar.width * 0.5f - 45, radar.y + 4, 90, 6), Texture2D.whiteTexture);
+        GUIStyle tinyStyle = new GUIStyle(GUI.skin.label) { fontSize = 10, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+        tinyStyle.normal.textColor = new Color(0.55f, 0.9f, 1f);
+        GUI.Label(new Rect(radar.x, radar.y + 10, radar.width, 16), "SENSOR AZURE KINECT", tinyStyle);
+
+        // Zona óptima verde proyectada en el radar
+        float mapMinZ = 0.6f, mapMaxZ = 3.6f, mapHalfX = 1.2f;
+        float zoneX0 = radar.x + ((mapHalfX - ZoneMaxAbsX) / (2f * mapHalfX)) * radar.width;
+        float zoneW = ((2f * ZoneMaxAbsX) / (2f * mapHalfX)) * radar.width;
+        float zoneY0 = radar.y + 26f + ((ZoneMinZ - mapMinZ) / (mapMaxZ - mapMinZ)) * (radar.height - 34f);
+        float zoneH = ((ZoneMaxZ - ZoneMinZ) / (mapMaxZ - mapMinZ)) * (radar.height - 34f);
+        Rect targetZone = new Rect(zoneX0, zoneY0, zoneW, zoneH);
+
+        GUI.color = inZone ? new Color(0.15f, 0.85f, 0.38f, 0.35f) : new Color(0.15f, 0.75f, 0.35f, 0.18f);
+        GUI.DrawTexture(targetZone, Texture2D.whiteTexture);
+        GUI.color = new Color(0.2f, 0.95f, 0.45f, 0.95f);
+        GUI.DrawTexture(new Rect(targetZone.x, targetZone.y, targetZone.width, 2), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(targetZone.x, targetZone.y + targetZone.height - 2, targetZone.width, 2), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(targetZone.x, targetZone.y, 2, targetZone.height), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(targetZone.x + targetZone.width - 2, targetZone.y, 2, targetZone.height), Texture2D.whiteTexture);
+
+        tinyStyle.normal.textColor = new Color(0.55f, 1f, 0.7f);
+        GUI.Label(targetZone, "ZONA ÓPTIMA\n1.5m - 2.8m", tinyStyle);
+
+        // Punto del jugador en vivo dentro del radar
+        if (hasBody)
+        {
+            float normX = Mathf.Clamp01((displayX + mapHalfX) / (2f * mapHalfX));
+            float normZ = Mathf.Clamp01((z - mapMinZ) / (mapMaxZ - mapMinZ));
+            float px = radar.x + normX * radar.width;
+            float py = radar.y + 26f + normZ * (radar.height - 34f);
+
+            GUI.color = inZone ? new Color(0.2f, 1f, 0.5f, 1f) : new Color(1f, 0.4f, 0.25f, 1f);
+            GUI.DrawTexture(new Rect(px - 8, py - 8, 16, 16), Texture2D.whiteTexture);
+        }
+        GUI.color = Color.white;
+
+        // Instrucción direccional clara (Paso 1: Posición | Paso 2: Pose de confirmación)
+        string guidance;
+        if (calibrationZoneLocked)
+        {
+            string livePose = hasBody ? (rx.CurrentAction ?? "idle").ToUpper() : "SIN CUERPO";
+            guidance = $"⚡ HAZ BLOQUEO (🛡️) O UN GOLPE (🥊) PARA EMPEZAR  [Pose actual: {livePose}]";
+        }
+        else if (!hasBody)
+        {
+            guidance = "PÁRATE FRENTE AL KINECT PARA DETECTAR TU CUERPO";
+        }
+        else if (z < ZoneMinZ)
+        {
+            guidance = $"↓ DA UN PASO ATRÁS  (Muy cerca: {z:F2}m | Ideal: 1.5–2.8m)";
+        }
+        else if (z > ZoneMaxZ)
+        {
+            guidance = $"↑ ACÉRCATE UN POCO AL SENSOR  (Lejos: {z:F2}m | Ideal: 1.5–2.8m)";
+        }
+        else if (displayX < -ZoneMaxAbsX)
+        {
+            guidance = $"MUÉVETE A LA DERECHA →  (Desvío: {displayX:+0.00;-0.00}m)";
+        }
+        else if (displayX > ZoneMaxAbsX)
+        {
+            guidance = $"← MUÉVETE A LA IZQUIERDA  (Desvío: {displayX:+0.00;-0.00}m)";
+        }
+        else
+        {
+            guidance = $"✓ ¡POSICIÓN PERFECTA! FIJANDO CENTRO... ({calibrationHoldTimer:F1}s / {CalibrationHoldRequired:F1}s)";
+        }
+
+        GUIStyle guideStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 15,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        guideStyle.normal.textColor = (calibrationZoneLocked || inZone) ? new Color(0.25f, 1f, 0.55f) : new Color(1f, 0.85f, 0.25f);
+        GUI.Label(new Rect(panel.x + 20, panel.y + 282, panel.width - 40, 30), guidance, guideStyle);
+
+        // Barra de progreso de calibración (0–50% zona, 50–100% pose confirmada)
+        float pct = calibrationZoneLocked ? 0.75f : Mathf.Clamp01(calibrationHoldTimer / CalibrationHoldRequired) * 0.5f;
+        Rect barBg = new Rect(panel.x + 90, panel.y + 322, panel.width - 180, 22);
+        GUI.color = new Color(0.12f, 0.15f, 0.22f, 1f);
+        GUI.DrawTexture(barBg, Texture2D.whiteTexture);
+        GUI.color = calibrationZoneLocked ? new Color(0.2f, 0.85f, 1f, 1f) : new Color(0.18f, 0.92f, 0.45f, 1f);
+        GUI.DrawTexture(new Rect(barBg.x, barBg.y, barBg.width * pct, barBg.height), Texture2D.whiteTexture);
+        GUI.color = Color.white;
+
+        GUIStyle pctStyle = new GUIStyle(GUI.skin.label) { fontSize = 12, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+        pctStyle.normal.textColor = Color.white;
+        string barLabel = calibrationZoneLocked
+            ? "CENTRO CALIBRADO ✓ — ESPERANDO POSE DE COMBATE..."
+            : $"PASO 1/2 CALIBRANDO CENTRO: {Mathf.RoundToInt((calibrationHoldTimer / CalibrationHoldRequired) * 100f)}%";
+        GUI.Label(barBg, barLabel, pctStyle);
+
+        // Pie de ayuda
+        GUIStyle footStyle = new GUIStyle(GUI.skin.label) { fontSize = 12, alignment = TextAnchor.MiddleCenter };
+        footStyle.normal.textColor = new Color(0.68f, 0.74f, 0.84f);
+        GUI.Label(new Rect(panel.x + 20, panel.y + 365, panel.width - 40, 24),
+            hasBody ? $"Telemetría en vivo — Distancia Z: {z:F2}m | Lateral X: {displayX:+0.00;-0.00}m" : "Esperando cuerpo frente al sensor...",
+            footStyle);
+        GUI.Label(new Rect(panel.x + 20, panel.y + 392, panel.width - 40, 24),
+            "[ESPACIO / ENTER]: Omitir y empezar combate ahora  |  [ESC]: Pausa",
+            footStyle);
     }
 
     private static void Bar(Rect rect, int health, Color color)
