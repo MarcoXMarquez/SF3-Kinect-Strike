@@ -134,6 +134,12 @@ Al hacer `git pull origin main`, todos los asistentes de IA leerán este documen
 
 ### 🔄 Historial de Cambios Recientes (Changelog)
 
+* **2026-12-02 (Release v2.0.0 — Modo Historia Torre MK3 "Choose Your Destiny" con 6 Escenarios/Rivales, Sonidos de Combate e IA Justa para Kinect):**
+  - **Sonidos Oficiales de Combate y Voces (`DuelFighter.cs`, `Resources/Audio/Combat/`):** Integrados 46 clips `.wav` auténticos de SF3 (swings ligeros/pesados, impactos de puño/patada, bloqueos, salto/aterrizaje, KO y voces propias de Ryu, Ken, Chun-Li, Alex, Ibuki, Urien y Akuma) en dos canales `AudioSource` independientes.
+  - **Torre del Modo Historia estilo Ultimate Mortal Kombat 3 (`StoryCampaignProgress.cs`, `StoryPrologueController.cs`):** Minijuegos retirados del Modo Historia (quedan solo en el submenú Minijuegos). Nueva pantalla **`CHOOSE YOUR DESTINY`** con portal púrpura y 4 torres de piedra ascendentes (`NOVICE` 3, `WARRIOR` 4, `MASTER` 5, `GRAND MASTER` 6) + ascenso animado de Ryu bloque a bloque al derrotar a cada rival.
+  - **6 Escenarios y 6 Oponentes Completos (`DuelRoster.cs`, `JapanDuel.cs`, `StoryTowerRosterBuilder.cs`):** `Sandbox_Sebas` (Ken), `Sandbox_China` (Chun-Li), `Sandbox_USA` (Alex), `Sandbox_Ibuki` (Ibuki), `Sandbox_Tomb` (Urien) y `Sandbox_Akuma` (Akuma Jefe Final), con `crouch_idle` recortado sin bucle, BGM y retratos propios, todos registrados en `EditorBuildSettings`.
+  - **IA Rebalanceada al Ritmo de Unity + Kinect (`StoryEnemyAIInput.cs`):** Eliminado el input-reading de bloqueo (~90%) y el spam de 0.28s; ahora mantiene topes justos y ganables por dificultad (`0.58s` a `0.35s` de reacción, bloqueo máx. `24%`–`42%`).
+
 * **2026-12-02 (Puente Kinect Automático Embebido, Calibración Pre-Combate, Caminata Hombros/Cabeza, Golpes Agachado y Fix AR):**
   - **Auto-arranque de Azure Kinect sin terminal externa (`KinectBridgeLauncher.cs`, `Tools/kinect_bridge_service.py`, `Tools/build_kinect_bridge.py`):** El juego lanza automáticamente `StreamingAssets/KinectBridge/KinectBridge.exe` (Random Forest puro en NumPy `gesture_forest.npz` con paridad exacta `2.86e-08` y DirectML GPU), se auto-cierra al salir de Unity vía `--parent-pid`, y permite reconectar con `[F6]`.
   - **Caminata Estable por Hombros/Cabeza (`shoulder_tilt`) y Salto Mejorado (`KinectFighterInput.cs`, `KinectUDPReceiver.cs`):** Modo `ShoulderHeadTilt` como locomoción por defecto (con histéresis y sin ruido de pelvis), más salto dual (altura o impulso vertical sincronizado por `seq`) que no es bloqueado por la flexión natural previa al salto.

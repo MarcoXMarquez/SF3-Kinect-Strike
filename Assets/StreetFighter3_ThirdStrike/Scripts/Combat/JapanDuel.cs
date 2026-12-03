@@ -6,7 +6,13 @@ using StreetFighter3.Environment;
 // Self-contained two-player sandbox. Physics and overlap queries use Unity Physics2D.
 public class JapanDuel : MonoBehaviour
 {
+    [Header("Configuración del Combate (Escenario y Oponente)")]
+    [SerializeField] private string defaultOpponentId = "Ken";
+    [SerializeField] private string defaultBgmResource = "Audio/BGM_Japan";
+
     private DuelFighter ken, ryu;
+    private string enemyHudName = "KEN";
+    private bool ryuWonRound = false;
     private KinectFighterInput kinectInput;
     private StoryEnemyAIInput storyEnemyAI;
     private ARCameraMirrorBackground arMirrorBackground;
@@ -47,7 +53,7 @@ public class JapanDuel : MonoBehaviour
         if (roster == null) { Debug.LogError("JapanDuelRoster missing."); enabled = false; return; }
         StageParallaxTester tester = GetComponent<StageParallaxTester>();
         if (tester != null) tester.enabled = false;
-        bool isChinaStage = false;
+        bool isChinaStage = gameObject.scene.name.Contains("China");
         foreach (GameObject root in gameObject.scene.GetRootGameObjects())
         {
             if (!root.name.StartsWith("Stage_")) continue;
@@ -58,8 +64,23 @@ public class JapanDuel : MonoBehaviour
             if (floor != null) ground.position += Vector3.up * (FloorY - floor.bounds.max.y);
         }
 
-        // BGM de Pelea (Suzaku Castle - Japón)
-        AudioClip bgmClip = Resources.Load<AudioClip>(isChinaStage ? "Audio/BGM_China" : "Audio/BGM_Japan") ?? Resources.Load<AudioClip>("Audio/BGM_Japan");
+        // Resolver oponente y música desde la Torre del Modo Historia o desde el escenario actual
+        string opponentId = !string.IsNullOrEmpty(defaultOpponentId) ? defaultOpponentId : "Ken";
+        string bgmPath = !string.IsNullOrEmpty(defaultBgmResource) ? defaultBgmResource : "Audio/BGM_Japan";
+        if (isChinaStage && opponentId == "Ken")
+        {
+            opponentId = "ChunLi";
+            bgmPath = "Audio/BGM_China";
+        }
+        StoryTowerStage activeTowerStage = StoryCampaignProgress.IsCampaignActive ? StoryCampaignProgress.CurrentStage : null;
+        if (activeTowerStage != null && string.Equals(activeTowerStage.sceneName, gameObject.scene.name, System.StringComparison.OrdinalIgnoreCase))
+        {
+            opponentId = activeTowerStage.opponentId;
+            bgmPath = activeTowerStage.bgmResourcePath;
+        }
+
+        // BGM del escenario
+        AudioClip bgmClip = Resources.Load<AudioClip>(bgmPath) ?? Resources.Load<AudioClip>(isChinaStage ? "Audio/BGM_China" : "Audio/BGM_Japan") ?? Resources.Load<AudioClip>("Audio/BGM_Japan");
         if (bgmClip != null)
         {
             bgmSource = gameObject.AddComponent<AudioSource>();
@@ -75,30 +96,29 @@ public class JapanDuel : MonoBehaviour
         fightCallSfx = Resources.Load<AudioClip>("Audio/SFX/06_Announcer/05_Now_Fight");
         sfxSource = gameObject.AddComponent<AudioSource>();
 
-        ken = Create("Ken", roster.ken, true);
-        ryu = Create("Ryu", roster.ryu, false);
+        DuelRoster.Motion[] enemyMotions = roster.GetMotions(opponentId, out string resolvedEnemyName, out string resolvedEnemyVoice);
+        enemyHudName = resolvedEnemyName;
+
+        ken = Create(opponentId, enemyMotions, true, resolvedEnemyName, resolvedEnemyVoice);
+        ryu = Create("Ryu", roster.ryu, false, "RYU", "Ryu_");
         ken.opponent = ryu;
         ryu.opponent = ken;
 
-        // Integración Somatosensorial (Kinect + ML en Python) para Ryu en Modo Historia con Teclado en Paralelo
+        // Integración Somatosensorial (Kinect + ML en Python) para Ryu con Teclado en Paralelo
         kinectInput = ryu.gameObject.AddComponent<KinectFighterInput>();
         kinectInput.SetOpponent(ken.transform);
         kinectInput.SetAutoSpacing(false);
         ryu.inputProvider = kinectInput;
 
-        // IA Táctica y Adaptativa para el rival en Modo Historia (Versus 2P sigue 100% con teclado)
-        if (StoryCampaignProgress.IsCampaignActive)
+        // IA Táctica y Adaptativa para el rival en Modo Historia (o al probar directo una escena de rival de la Torre)
+        if (StoryCampaignProgress.IsCampaignActive || !string.Equals(opponentId, "Ken", System.StringComparison.OrdinalIgnoreCase))
         {
             storyEnemyAI = ken.gameObject.AddComponent<StoryEnemyAIInput>();
-            StoryAIDifficulty aiProfile = StoryAIDifficulty.Chapter1_Calibration;
-            if (StoryCampaignProgress.CurrentChapterIndex >= 5 || gameObject.scene.name.Contains("Tomb"))
-            {
-                aiProfile = StoryAIDifficulty.Chapter6_BossAdaptive;
-            }
-            else if (StoryCampaignProgress.CurrentChapterIndex >= 2 || isChinaStage)
-            {
-                aiProfile = StoryAIDifficulty.Chapter3_Tactical;
-            }
+            StoryAIDifficulty aiProfile = activeTowerStage != null
+                ? activeTowerStage.difficulty
+                : (gameObject.scene.name.Contains("Akuma") || gameObject.scene.name.Contains("Tomb")
+                    ? StoryAIDifficulty.Chapter6_BossAdaptive
+                    : StoryAIDifficulty.Chapter3_Tactical);
             storyEnemyAI.Initialize(ken, ryu, aiProfile);
             storyEnemyAI.ApplyGenome(GeneticEnemyEvolver.GetActiveGenome(aiProfile));
             ken.inputProvider = storyEnemyAI;
@@ -113,12 +133,12 @@ public class JapanDuel : MonoBehaviour
         Restart();
     }
 
-    private DuelFighter Create(string fighterName, DuelRoster.Motion[] motions, bool first)
+    private DuelFighter Create(string fighterName, DuelRoster.Motion[] motions, bool first, string displayName = null, string voicePrefix = null)
     {
         GameObject root = new GameObject("Fighter_" + fighterName);
         UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, gameObject.scene);
         DuelFighter fighter = root.AddComponent<DuelFighter>();
-        fighter.Initialize(this, motions, first);
+        fighter.Initialize(this, motions, first, displayName, voicePrefix);
         return fighter;
     }
 
@@ -127,6 +147,7 @@ public class JapanDuel : MonoBehaviour
         IsPaused = false;
         Time.timeScale = 1f;
         result = null;
+        ryuWonRound = false;
         roundReportedToGenetics = false;
         roundTimer = 99f;
         ken.ResetFighter(-1.35f);
@@ -314,22 +335,25 @@ public class JapanDuel : MonoBehaviour
             if (roundTimer <= 0f && result == null)
             {
                 roundTimer = 0f;
-                result = ken.Health == ryu.Health ? "DRAW GAME" : (ken.Health > ryu.Health ? "KEN WINS" : "RYU WINS");
+                ryuWonRound = ryu.Health > ken.Health;
+                result = ken.Health == ryu.Health ? "DRAW GAME" : (ken.Health > ryu.Health ? enemyHudName + " WINS" : "RYU WINS");
                 ken.EndRound(ken.Health > ryu.Health);
                 ryu.EndRound(ryu.Health > ken.Health);
                 ReportGeneticRoundIfNeeded();
             }
         }
         if (Input.GetKeyDown(KeyCode.Return) && !IsPaused && !waitingKinectCalibration) Restart();
-        if (result != null && StoryCampaignProgress.IsCampaignActive && Input.GetKeyDown(KeyCode.N))
+        if (result != null && StoryCampaignProgress.IsCampaignActive && ryuWonRound &&
+            (Input.GetKeyDown(KeyCode.N) || Input.GetKeyDown(KeyCode.Space)))
         {
             if (arMirrorBackground != null) arMirrorBackground.SetARMode(false);
-            StoryCampaignProgress.AdvanceToNextChapter();
+            StoryCampaignProgress.RecordVictoryAndAdvance();
             return;
         }
         if (result == null && (ken.Health <= 0 || ryu.Health <= 0))
         {
-            result = ken.Health == ryu.Health ? "DOUBLE K.O." : ken.Health > 0 ? "KEN WINS" : "RYU WINS";
+            ryuWonRound = ryu.Health > 0 && ken.Health <= 0;
+            result = ken.Health == ryu.Health ? "DOUBLE K.O." : ken.Health > 0 ? enemyHudName + " WINS" : "RYU WINS";
             ken.EndRound(ken.Health > 0);
             ryu.EndRound(ryu.Health > 0);
             ReportGeneticRoundIfNeeded();
@@ -494,7 +518,7 @@ public class JapanDuel : MonoBehaviour
         };
         tStyle.normal.textColor = secLeft <= 15 ? new Color(1f, 0.22f, 0.2f) : new Color(1f, 0.88f, 0.15f);
         GUI.Label(timerBox, secLeft.ToString("D2"), tStyle);
-        GUI.Label(new Rect(30, 12, 300, 30), "KEN   " + ken.Health, label);
+        GUI.Label(new Rect(30, 12, 300, 30), enemyHudName + "   " + ken.Health, label);
         label.alignment = TextAnchor.UpperRight;
         GUI.Label(new Rect(630, 12, 300, 30), "RYU   " + ryu.Health, label);
         label.alignment = TextAnchor.MiddleCenter;
@@ -510,11 +534,18 @@ public class JapanDuel : MonoBehaviour
         {
             if (StoryCampaignProgress.IsCampaignActive)
             {
-                if (GUI.Button(new Rect(295, 145, 150, 36), "Revancha [ENTER]")) Restart();
-                if (GUI.Button(new Rect(455, 145, 220, 36), "Siguiente Capítulo [N]"))
+                if (ryuWonRound)
                 {
-                    if (arMirrorBackground != null) arMirrorBackground.SetARMode(false);
-                    StoryCampaignProgress.AdvanceToNextChapter();
+                    if (GUI.Button(new Rect(275, 145, 150, 36), "Revancha [ENTER]")) Restart();
+                    if (GUI.Button(new Rect(435, 145, 255, 36), "Subir en la Torre [N / ESPACIO]"))
+                    {
+                        if (arMirrorBackground != null) arMirrorBackground.SetARMode(false);
+                        StoryCampaignProgress.RecordVictoryAndAdvance();
+                    }
+                }
+                else
+                {
+                    if (GUI.Button(new Rect(335, 145, 290, 36), "Derrota — Reintentar Combate [ENTER]")) Restart();
                 }
             }
             else if (GUI.Button(new Rect(410, 145, 140, 36), "Revancha"))

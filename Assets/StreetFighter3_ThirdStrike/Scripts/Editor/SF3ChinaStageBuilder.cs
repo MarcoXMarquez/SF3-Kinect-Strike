@@ -50,26 +50,26 @@ public static class SF3ChinaStageBuilder
         GameObject stageRoot = new GameObject("Stage_China");
         try
         {
-            // 1. Capa Distante: Río, Pagodas Tradicionales y Cielo
+            // 1. Capa Distante: Río, Pagodas Tradicionales y Cielo (encuadre completo para orthoSize 2.3)
             Transform distant = CreateLayer(
                 stageRoot.transform,
                 "Distant_Canal_Sky",
                 $"{StageFolder}/chun-li-bg-layer2.png",
                 "Background_Distant",
                 0,
-                new Vector3(0f, 1.15f, 0f),
-                new Vector3(1.22f, 1.22f, 1f),
+                new Vector3(0f, 1.65f, 0f),
+                new Vector3(1.30f, 1.30f, 1f),
                 stageMaterial);
 
-            // 2. Capa Principal: Mercado Chino, Puente y Faroles
+            // 2. Capa Principal: Mercado Chino, Puente y Faroles (piso alineado a FloorY = -0.32)
             Transform street = CreateLayer(
                 stageRoot.transform,
                 "Crowded_Street",
                 $"{StageFolder}/chun-li-bg-layer1.png",
                 "Floor_Ground",
                 0,
-                new Vector3(0f, 1.05f, 0f),
-                new Vector3(1.15f, 1.15f, 1f),
+                new Vector3(0f, 1.60f, 0f),
+                new Vector3(1.22f, 1.22f, 1f),
                 stageMaterial);
 
             // 3. Props y Espectadores Vivos Animados a 14 FPS (CPS-3)
@@ -350,8 +350,23 @@ public static class SF3ChinaStageBuilder
     private static void SetupChinaSandboxScene(GameObject stagePrefab)
     {
         Scene chinaScene;
+        bool alreadyLoaded = false;
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            Scene s = SceneManager.GetSceneAt(i);
+            if (s.path == SandboxPath)
+            {
+                alreadyLoaded = true;
+                break;
+            }
+        }
+
         bool exists = File.Exists(SandboxPath);
-        if (exists)
+        if (alreadyLoaded)
+        {
+            chinaScene = SceneManager.GetSceneByPath(SandboxPath);
+        }
+        else if (exists)
         {
             chinaScene = EditorSceneManager.OpenScene(SandboxPath, OpenSceneMode.Additive);
         }
@@ -378,8 +393,14 @@ public static class SF3ChinaStageBuilder
         // Parallax Tester para navegación horizontal
         StageParallaxTester tester = camObj.AddComponent<StageParallaxTester>();
 
-        // JapanDuel (Motor de Combate Ken vs Ryu / Chun-Li con BGM de China)
+        // JapanDuel (Motor de Combate: Chun-Li vs Ryu con BGM de China)
         JapanDuel duel = camObj.AddComponent<JapanDuel>();
+        SerializedObject soDuel = new SerializedObject(duel);
+        SerializedProperty oppProp = soDuel.FindProperty("defaultOpponentId");
+        SerializedProperty bgmProp = soDuel.FindProperty("defaultBgmResource");
+        if (oppProp != null) oppProp.stringValue = "ChunLi";
+        if (bgmProp != null) bgmProp.stringValue = "Audio/BGM_China";
+        soDuel.ApplyModifiedPropertiesWithoutUndo();
 
         // Instanciar Prefab del Escenario China
         GameObject stageInstance = PrefabUtility.InstantiatePrefab(stagePrefab, chinaScene) as GameObject;
@@ -389,7 +410,10 @@ public static class SF3ChinaStageBuilder
         }
 
         EditorSceneManager.SaveScene(chinaScene, SandboxPath);
-        EditorSceneManager.CloseScene(chinaScene, true);
+        if (!alreadyLoaded && SceneManager.sceneCount > 1)
+        {
+            EditorSceneManager.CloseScene(chinaScene, true);
+        }
 
         // Registrar en EditorBuildSettings
         var scenes = EditorBuildSettings.scenes.ToList();

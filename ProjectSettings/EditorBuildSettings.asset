@@ -29,6 +29,15 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/StreetFighter3_ThirdStrike/Scenes/FlockingMinigame.unity
     guid: c484d2257fe306b46be64e2fd3fc21ff
+  - enabled: 1
+    path: Assets/StreetFighter3_ThirdStrike/Scenes/Sandbox_USA.unity
+    guid: 946425676dd0c0b4f92a0377e10012f7
+  - enabled: 1
+    path: Assets/StreetFighter3_ThirdStrike/Scenes/Sandbox_Ibuki.unity
+    guid: 9a200bc51a8117741bd112a516bf80b4
+  - enabled: 1
+    path: Assets/StreetFighter3_ThirdStrike/Scenes/Sandbox_Akuma.unity
+    guid: a0730836b21c3f843ad3b123753d625b
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
   m_UseUCBPForAssetBundles: 0

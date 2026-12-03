@@ -76,7 +76,7 @@ public class KinectPoseMatcher : MonoBehaviour
         // Auto-detectar a Ryu en la escena si no se asignó en el Inspector
         if (fighterTester == null)
         {
-            fighterTester = FindObjectOfType<FighterAnimationTester>();
+            fighterTester = FindFirstObjectByType<FighterAnimationTester>();
         }
         if (fighterAnimator == null && fighterTester != null)
         {
@@ -84,7 +84,7 @@ public class KinectPoseMatcher : MonoBehaviour
         }
         if (fighterAnimator == null)
         {
-            fighterAnimator = FindObjectOfType<Animator>();
+            fighterAnimator = FindFirstObjectByType<Animator>();
         }
 
         if (fighterTester != null || fighterAnimator != null)

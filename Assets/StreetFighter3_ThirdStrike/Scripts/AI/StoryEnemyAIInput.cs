@@ -76,6 +76,11 @@ namespace StreetFighter3.AI
             ApplyDifficultyProfile(profile);
         }
 
+        // Límites justos por dificultad (pensados para el ritmo real de movimiento en Unity + Azure Kinect)
+        private float maxAllowedGuardChance = 0.24f;
+        private float minAllowedReaction = 0.50f;
+        private float maxAllowedAggression = 0.44f;
+
         public void ApplyDifficultyProfile(StoryAIDifficulty profile)
         {
             difficulty = profile;
@@ -83,33 +88,45 @@ namespace StreetFighter3.AI
             switch (profile)
             {
                 case StoryAIDifficulty.Chapter1_Calibration:
-                    reactionInterval = 0.42f;
-                    baseGuardChance = 0.25f;
-                    baseAggression = 0.42f;
-                    adaptiveGain = 0.06f;
-                    attackCooldownMin = 0.70f;
-                    attackCooldownMax = 1.20f;
-                    jumpChance = 0.05f;
+                    // Pisos iniciales (Ken / Chun-Li): ritmo cómodo y legible para Kinect y teclado
+                    reactionInterval = 0.58f;
+                    minAllowedReaction = 0.50f;
+                    baseGuardChance = 0.16f;
+                    maxAllowedGuardChance = 0.24f;
+                    baseAggression = 0.34f;
+                    maxAllowedAggression = 0.44f;
+                    adaptiveGain = 0.04f;
+                    attackCooldownMin = 1.15f;
+                    attackCooldownMax = 1.75f;
+                    jumpChance = 0.04f;
                     break;
 
                 case StoryAIDifficulty.Chapter3_Tactical:
-                    reactionInterval = 0.26f;
-                    baseGuardChance = 0.48f;
-                    baseAggression = 0.62f;
-                    adaptiveGain = 0.11f;
-                    attackCooldownMin = 0.45f;
-                    attackCooldownMax = 0.85f;
-                    jumpChance = 0.10f;
+                    // Pisos intermedios (Alex / Ibuki): pelea dinámica pero siempre justa y ganable
+                    reactionInterval = 0.44f;
+                    minAllowedReaction = 0.38f;
+                    baseGuardChance = 0.24f;
+                    maxAllowedGuardChance = 0.34f;
+                    baseAggression = 0.44f;
+                    maxAllowedAggression = 0.54f;
+                    adaptiveGain = 0.06f;
+                    attackCooldownMin = 0.88f;
+                    attackCooldownMax = 1.38f;
+                    jumpChance = 0.07f;
                     break;
 
                 case StoryAIDifficulty.Chapter6_BossAdaptive:
-                    reactionInterval = 0.15f;
-                    baseGuardChance = 0.68f;
-                    baseAggression = 0.78f;
-                    adaptiveGain = 0.16f;
-                    attackCooldownMin = 0.28f;
-                    attackCooldownMax = 0.62f;
-                    jumpChance = 0.14f;
+                    // Pisos finales (Urien / Akuma): retador sin spamear ni bloquear el 90% de tus golpes
+                    reactionInterval = 0.35f;
+                    minAllowedReaction = 0.30f;
+                    baseGuardChance = 0.32f;
+                    maxAllowedGuardChance = 0.42f;
+                    baseAggression = 0.54f;
+                    maxAllowedAggression = 0.64f;
+                    adaptiveGain = 0.08f;
+                    attackCooldownMin = 0.72f;
+                    attackCooldownMax = 1.15f;
+                    jumpChance = 0.10f;
                     break;
             }
         }
@@ -118,13 +135,14 @@ namespace StreetFighter3.AI
         {
             if (genome == null) return;
 
-            reactionInterval = genome.reactionInterval;
-            baseGuardChance = genome.guardChance;
-            baseAggression = genome.aggression;
-            heavyBiasGene = genome.heavyBias;
-            kickBiasGene = genome.kickBias;
-            jumpChance = genome.jumpChance;
-            retreatBiasGene = genome.retreatBias;
+            // El genoma evoluciona el estilo táctico, pero respetando SIEMPRE los topes justos de Kinect
+            reactionInterval = Mathf.Clamp(Mathf.Lerp(reactionInterval, genome.reactionInterval, 0.35f), minAllowedReaction, 0.75f);
+            baseGuardChance = Mathf.Clamp(Mathf.Lerp(baseGuardChance, genome.guardChance * 0.65f, 0.40f), 0.10f, maxAllowedGuardChance);
+            baseAggression = Mathf.Clamp(Mathf.Lerp(baseAggression, genome.aggression * 0.75f, 0.40f), 0.24f, maxAllowedAggression);
+            heavyBiasGene = Mathf.Clamp(genome.heavyBias, 0.15f, 0.65f);
+            kickBiasGene = Mathf.Clamp(genome.kickBias, 0.20f, 0.75f);
+            jumpChance = Mathf.Clamp(genome.jumpChance * 0.6f, 0.02f, 0.12f);
+            retreatBiasGene = Mathf.Clamp(genome.retreatBias, 0.25f, 0.60f);
             usingGeneticGenome = true;
         }
 
@@ -171,12 +189,12 @@ namespace StreetFighter3.AI
             {
                 playerPressureScore = Mathf.Clamp01(playerPressureScore + adaptiveGain);
 
-                // Reacción inmediata de bloqueo si el jugador ataca a corta distancia
-                float effectiveGuard = Mathf.Clamp01(baseGuardChance + playerPressureScore * 0.25f);
-                if (dist <= closeAttackRange + 0.35f && Random.value < effectiveGuard)
+                // Reacción de bloqueo limitada (nunca input-reading imposible; siempre deja ventanas para conectar)
+                float effectiveGuard = Mathf.Clamp(baseGuardChance + playerPressureScore * 0.10f, 0.10f, maxAllowedGuardChance);
+                if (dist <= closeAttackRange + 0.25f && Random.value < effectiveGuard)
                 {
                     currentState = EnemyAIState.Defend;
-                    guardHoldTimer = Random.Range(0.28f, 0.52f);
+                    guardHoldTimer = Random.Range(0.22f, 0.38f);
                     horizontalOutput = 0f;
                     prevOpponentAttacking = oppAttacking;
                     return;
@@ -184,9 +202,9 @@ namespace StreetFighter3.AI
             }
             prevOpponentAttacking = oppAttacking;
 
-            // Fase Enrage del Jefe Final cuando baja de 40 HP
-            bool isBossEnraged = difficulty == StoryAIDifficulty.Chapter6_BossAdaptive && selfFighter.Health <= 40;
-            float activeReaction = isBossEnraged ? reactionInterval * 0.78f : reactionInterval;
+            // Fase Enrage moderada del Jefe Final cuando baja de 35 HP (sin volverse injusto)
+            bool isBossEnraged = difficulty == StoryAIDifficulty.Chapter6_BossAdaptive && selfFighter.Health <= 35;
+            float activeReaction = isBossEnraged ? Mathf.Max(minAllowedReaction, reactionInterval * 0.90f) : reactionInterval;
 
             decisionTimer -= dt;
             if (decisionTimer <= 0f)
@@ -198,7 +216,7 @@ namespace StreetFighter3.AI
 
         private void EvaluateFSM(float dist, float dirToOpponent, bool oppAttacking, bool isBossEnraged)
         {
-            float effectiveAggression = Mathf.Clamp01(baseAggression + (isBossEnraged ? 0.15f : 0f));
+            float effectiveAggression = Mathf.Clamp(baseAggression + (isBossEnraged ? 0.08f : 0f), 0.22f, maxAllowedAggression);
 
             // 1. Si está manteniendo guardia activa
             if (guardHoldTimer > 0f)
@@ -237,7 +255,7 @@ namespace StreetFighter3.AI
                     currentState = EnemyAIState.Attack;
                     horizontalOutput = 0f;
                     QueueContextualAttack(dist, isBossEnraged);
-                    attackCooldownTimer = Random.Range(attackCooldownMin, attackCooldownMax) * (isBossEnraged ? 0.8f : 1f);
+                    attackCooldownTimer = Random.Range(attackCooldownMin, attackCooldownMax) * (isBossEnraged ? 0.90f : 1f);
                     return;
                 }
 
